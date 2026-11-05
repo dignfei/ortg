@@ -15,15 +15,16 @@ func main() {
 }
 
 func commands() []base.Command {
+	lang := currentUserLanguage()
 	return []base.Command{
-		{Name: "scan", Usage: "对账并建表(无表时)", Run: func(args []string) error { return printResult(Scan()) }},
-		{Name: "status", Usage: "只读对账报告", Run: func(args []string) error { return printResult(Status()) }},
-		{Name: "align", Usage: "--all | 路径...  人工核对后前移指纹", Run: runAlign},
+		{Name: "scan", Usage: userCommandUsage["scan"].text(lang), Run: func(args []string) error { return printResult(Scan()) }},
+		{Name: "status", Usage: userCommandUsage["status"].text(lang), Run: func(args []string) error { return printResult(Status()) }},
+		{Name: "align", Usage: userCommandUsage["align"].text(lang), Run: runAlign},
 		{Name: "target", Usage: "--path P --outline L | --path P --delete | --document FILE", Run: runTarget},
-		{Name: "header", Usage: headerCommandUsage, Run: runHeader},
-		{Name: "hook", Usage: "--event session|subagent|prompt|pre|post|compact|stop  (宿主 hook 入口,读 stdin)", Run: runHook},
-		{Name: "mcp", Usage: "启动 stdio MCP 服务器", Run: runMCP},
-		{Name: "graph", Usage: "启动 CBM 常驻进程并刷新本仓库调用图(会话开始时 hook 在后台调用)", Run: func(args []string) error { return printResult(Graph()) }},
+		{Name: "header", Usage: userCommandUsage["header"].text(lang), Run: runHeader},
+		{Name: "hook", Usage: userCommandUsage["hook"].text(lang), Run: runHook},
+		{Name: "mcp", Usage: userCommandUsage["mcp"].text(lang), Run: runMCP},
+		{Name: "graph", Usage: userCommandUsage["graph"].text(lang), Run: func(args []string) error { return printResult(Graph()) }},
 	}
 }
 
@@ -37,7 +38,8 @@ func printResult(s string, err error) error {
 
 func runAlign(args []string) error {
 	fs := flag.NewFlagSet("align", flag.ContinueOnError)
-	all := fs.Bool("all", false, "前移全部文件")
+	lang := currentUserLanguage()
+	all := fs.Bool("all", false, userFlagHelp["all"].text(lang))
 	if err := fs.Parse(args); err != nil {
 		return base.ErrUsage
 	}
@@ -45,17 +47,18 @@ func runAlign(args []string) error {
 		return printResult(Align("all", nil))
 	}
 	if fs.NArg() == 0 {
-		return fmt.Errorf("%w: align --all 或 align 路径...", base.ErrUsage)
+		return fmt.Errorf("%w: %s", base.ErrUsage, userAlignUsage.text(lang))
 	}
 	return printResult(Align("paths", fs.Args()))
 }
 
 func runTarget(args []string) error {
 	fs := flag.NewFlagSet("target", flag.ContinueOnError)
-	p := fs.String("path", "", "文件路径")
-	line := fs.String("outline", "", "目标纲要行；传 = 表示纲要不变")
-	del := fs.Bool("delete", false, "标记计划删除")
-	doc := fs.String("document", "", "整份纲要文档路径")
+	lang := currentUserLanguage()
+	p := fs.String("path", "", userFlagHelp["path"].text(lang))
+	line := fs.String("outline", "", userFlagHelp["outline"].text(lang))
+	del := fs.Bool("delete", false, userFlagHelp["delete"].text(lang))
+	doc := fs.String("document", "", userFlagHelp["document"].text(lang))
 	if err := fs.Parse(args); err != nil {
 		return base.ErrUsage
 	}
@@ -72,9 +75,10 @@ func runTarget(args []string) error {
 
 func runHeader(args []string) error {
 	fs := flag.NewFlagSet("header", flag.ContinueOnError)
-	mode := fs.String("mode", "", "build 全库初始化；task 当前任务；空串恢复旧兼容行为")
-	language := fs.String("language", "", headerLanguageDescription)
-	header := fs.String("header", "", "整块纲要头")
+	lang := currentUserLanguage()
+	mode := fs.String("mode", "", userFlagHelp["mode"].text(lang))
+	language := fs.String("language", "", userFlagHelp["language"].text(lang))
+	header := fs.String("header", "", userFlagHelp["header"].text(lang))
 	if err := fs.Parse(args); err != nil {
 		return base.ErrUsage
 	}
@@ -91,7 +95,7 @@ func runHeader(args []string) error {
 	if fs.NArg() != 0 || modes == nil && selectedLanguage == nil && *header == "" {
 		return base.ErrUsage
 	}
-	return printResult(headerConfig(*header, nil, nil, nil, nil, nil, nil, modes, selectedLanguage))
+	return printResult(headerConfig(*header, nil, nil, nil, nil, nil, nil, modes, selectedLanguage, true))
 }
 
 func runHook(args []string) (err error) {
@@ -286,7 +290,7 @@ func runMCP(args []string) error {
 				if value, exists := a["language"]; exists {
 					selected, ok := value.(string)
 					if !ok {
-						return "", fmt.Errorf("%s", headerBadLanguage)
+						return "", fmt.Errorf("%s", userBadLanguage.text(currentUserLanguage()))
 					}
 					language = &selected
 				}
@@ -294,7 +298,7 @@ func runMCP(args []string) error {
 				if value, exists := a["mode"]; exists {
 					mode, ok := value.(string)
 					if !ok {
-						return "", fmt.Errorf("%s", headerBadMode)
+						return "", fmt.Errorf("%s", userBadMode.text(currentUserLanguage()))
 					}
 					modes = []string{mode}
 				}
@@ -322,7 +326,7 @@ func runMCP(args []string) error {
 				if err != nil {
 					return "", err
 				}
-				return headerConfig(h, id, ifl, kf, od, of, ds, modes, language)
+				return headerConfig(h, id, ifl, kf, od, of, ds, modes, language, false)
 			}},
 	}
 	// Every call first says whose it is: what was sent, and the gate's

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -180,7 +181,7 @@ func TestOutlineLanguage(t *testing.T) {
 			t.Fatalf("language must be stored in the JSON configuration: %+v, %v", cfg, err)
 		}
 	}
-	for _, choice := range []struct{ value, notice string }{{"en", "Outline language: English (en)."}, {"zh", "Outline language: Chinese (zh)."}} {
+	for _, choice := range []struct{ value, notice string }{{"en", "Outline language: English (en)."}, {"zh", "纲要语言：中文（zh）"}} {
 		set := call("ortg_header", map[string]any{"language": choice.value})
 		if set.Result.IsError || !strings.Contains(set.Result.Content[0].Text, choice.notice) {
 			t.Fatalf("language selection: %+v", set)
@@ -232,5 +233,98 @@ func TestOutlineLanguage(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(table + ".bak"); !bytes.Equal(backup, after) {
 		t.Fatal("invalid language/header changed the backup")
+	}
+}
+
+func TestUserLanguage(t *testing.T) {
+	root := updateRepo(t, "main.go", "中文.go")
+	if _, err := scanWithHeader(); err != nil {
+		t.Fatal(err)
+	}
+	original := updateLine("main.go", "原有中文纲要")
+	if _, err := Update("main.go", original); err != nil {
+		t.Fatal(err)
+	}
+	before := mustOpen(t, root)
+	rules, description := rulePayload(), toolDescription("ortg_status")
+	hookReport := (summary{byState: map[state][]string{stSkeleton: {"中文.go"}}}).sessionReport()
+	request := func(name string, args map[string]any) map[string]any {
+		return map[string]any{"method": "tools/call", "params": map[string]any{"name": name, "arguments": args}}
+	}
+	// All requests run in the same real MCP server, without reconnecting.
+	replies := nativeMCP(t, root,
+		request("ortg_header", map[string]any{"language": "en"}),
+		request("ortg_status", map[string]any{}),
+		request("ortg_header", map[string]any{"language": "invalid"}),
+		request("ortg_header", map[string]any{"language": "zh"}),
+		request("ortg_status", map[string]any{}),
+	)
+	for i, want := range []string{"Outline header and settings updated", "## Alignment report", "language must be zh or en", "纲要头与配置已更新", "## 对账报告"} {
+		if len(replies[i].Result.Content) != 1 || !strings.Contains(replies[i].Result.Content[0].Text, want) || replies[i].Result.IsError != (i == 2) {
+			t.Fatalf("reply %d did not immediately use the current language: %+v", i, replies[i])
+		}
+	}
+	english := replies[1].Result.Content[0].Text
+	if !strings.Contains(english, "Missing outline") || !strings.Contains(english, "中文.go") || strings.Contains(english, "## 对账报告") {
+		t.Fatalf("translate report labels while preserving paths: %s", english)
+	}
+	if _, err := Header("", nil, nil, nil, nil, nil, nil, "task"); err != nil {
+		t.Fatal(err)
+	}
+	set := nativeMCP(t, root, request("ortg_header", map[string]any{"language": "en"}))[0]
+	if set.Result.IsError {
+		t.Fatalf("set English: %+v", set)
+	}
+	if out, err := Target("main.go", "=", false, ""); err != nil || !strings.HasPrefix(out, "Saved the target outline for main.go (same as current: implementation changes only)") {
+		t.Fatalf("target confirmation must use English: %q, %v", out, err)
+	}
+	if out, err := Update("main.go", original); err != nil || !strings.HasPrefix(out, "Submitted the outline for main.go;") {
+		t.Fatalf("update confirmation must use English: %q, %v", out, err)
+	}
+	if commands()[0].Usage != "Scan and create the outline table if absent" {
+		t.Fatal("command help kept a cached language")
+	}
+	capture := func(run func() error) (string, error) {
+		t.Helper()
+		f, err := os.CreateTemp(t.TempDir(), "cli-output")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdout, stderr := os.Stdout, os.Stderr
+		os.Stdout, os.Stderr = f, f
+		defer func() { os.Stdout, os.Stderr = stdout, stderr; f.Close() }()
+		runErr := run()
+		if _, err := f.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data), runErr
+	}
+	if out, err := capture(func() error { return runHeader([]string{"-h"}) }); err != base.ErrUsage || !strings.Contains(out, "Outline description language") || strings.Contains(out, "纲要") {
+		t.Fatalf("flag help must immediately use English: %q, %v", out, err)
+	}
+	if _, err := Header("", nil, nil, nil, nil, nil, nil, "invalid"); err == nil || !strings.Contains(err.Error(), "mode must be") {
+		t.Fatalf("configuration error must immediately use English: %v", err)
+	}
+	if rulePayload() != rules || toolDescription("ortg_status") != description || (summary{byState: map[state][]string{stSkeleton: {"中文.go"}}}).sessionReport() != hookReport {
+		t.Fatal("user language must not change internal rules, MCP metadata or hook reports")
+	}
+	if out, err := capture(func() error { return runHeader([]string{"--language", "zh"}) }); err != nil || !strings.HasPrefix(out, "纲要头与配置已更新\n") || strings.Contains(out, "任务纲要生成") {
+		t.Fatalf("CLI switch confirmation must use the new language without model guidance: %q, %v", out, err)
+	}
+	if commands()[0].Usage != "对账并建表(无表时)" {
+		t.Fatal("command help did not switch back to Chinese")
+	}
+	after := mustOpen(t, root)
+	if before.Header() != after.Header() || !slices.Equal(before.Rows(), after.Rows()) {
+		t.Fatal("language changes must preserve existing outline data")
+	}
+	if out, err := capture(func() error {
+		return runHeader([]string{"--header", testHeader + "\n#【契约】orphan_contract：示例"})
+	}); err != nil || !strings.Contains(out, "orphan_contract") {
+		t.Fatalf("CLI must retain configuration warnings: %q, %v", out, err)
 	}
 }

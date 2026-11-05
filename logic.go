@@ -208,22 +208,26 @@ func (s summary) needsDecision() bool {
 	return len(s.byState[stSkeleton])+len(s.byState[stStale])+len(s.byState[stPending])+len(s.byState[stPlanned]) > 0
 }
 
-func (s summary) report() string {
+func (s summary) report(language ...string) string {
+	lang := ""
+	if len(language) > 0 {
+		lang = language[0]
+	}
 	var b strings.Builder
-	b.WriteString("## 对账报告\n")
+	b.WriteString(userReportTitle.text(lang))
 	for _, st := range []state{stSkeleton, stStale, stPending, stPlanned, stTombstone, stObserveDrift} {
 		list := s.byState[st]
 		if len(list) == 0 {
 			continue
 		}
 		sort.Strings(list)
-		fmt.Fprintf(&b, "- %s %d: %s\n", stateNames[st], len(list), strings.Join(list, ", "))
+		fmt.Fprintf(&b, "- %s %d: %s\n", userStateNames[st].text(lang), len(list), strings.Join(list, ", "))
 	}
-	fmt.Fprintf(&b, "- 对齐 %d, 观察 %d, 忽略 %d, 已清除 %d\n", len(s.byState[stAligned]), len(s.byState[stObserved])+len(s.byState[stObserveDrift]), len(s.byState[stIgnored]), s.purged)
+	fmt.Fprintf(&b, userReportCounts.text(lang), len(s.byState[stAligned]), len(s.byState[stObserved])+len(s.byState[stObserveDrift]), len(s.byState[stIgnored]), s.purged)
 	if s.needsDecision() {
-		b.WriteString("\n" + decisionText + "\n")
+		b.WriteString("\n" + userReportDecision.text(lang) + "\n")
 	} else {
-		b.WriteString("\n纲要与代码已对齐。\n")
+		b.WriteString(userReportAligned.text(lang))
 	}
 	return b.String()
 }
@@ -4980,10 +4984,10 @@ func Scan() (string, error) {
 	if note != "" {
 		note += "\n"
 	}
-	if language := outlineLanguageText(x); language != "" {
+	if language := userLanguageText(x); language != "" {
 		note += language + "\n"
 	}
-	return note + s.report() + finalStatus(), nil
+	return note + s.report(x.Config().Language) + finalStatus(), nil
 }
 
 // Graph starts CBM's permanent daemon and refreshes this repository's call
@@ -4996,7 +5000,7 @@ func Graph() (string, error) {
 	if err := x.WarmGraph(); err != nil {
 		return "", err
 	}
-	return "ortg: CBM 常驻进程已就绪，调用图已刷新(未装 CBM 或 ORTG_CBM=off 时什么都不做)", nil
+	return userGraphReady.text(x.Config().Language), nil
 }
 
 // Status reconciles read-only and reports.
@@ -5018,7 +5022,7 @@ func Status() (string, error) {
 	defer overviewMu.Unlock()
 	c := sentFor(x.Root())
 	defer saveSent(x.Root(), c)
-	return s.report() + "\n" + taskDependencyHints(x, c, x.Rows(), s) + finalStatus(), nil
+	return s.report(x.Config().Language) + "\n" + taskDependencyHints(x, c, x.Rows(), s) + finalStatus(), nil
 }
 
 // sQuota is the S-field rune budget per C importance level, and the only place
@@ -5613,7 +5617,7 @@ func updateOutlines(entries [][2]string) (string, error) {
 				added = true
 				addedDoc = addedDoc || isDocFile(rel)
 			}
-			msg := fmt.Sprintf(updateSubmitted, rel)
+			msg := fmt.Sprintf(userUpdateSubmitted.text(x.Config().Language), rel)
 			if warn != "" {
 				msg += "\n" + warn
 			}
@@ -5712,7 +5716,7 @@ func Target(rel, line string, del bool, document string) (string, error) {
 			if headerUnwritten(x.Header()) { // rolls the import back
 				return errors.New(headerFirstText(x))
 			}
-			msg = fmt.Sprintf("已导入 %d 个目录段、%d 条目标纲要（新建 %d 行）", res.Sections, res.Entries, res.Created)
+			msg = fmt.Sprintf(userTargetImported.text(x.Config().Language), res.Sections, res.Entries, res.Created)
 			return nil
 		}
 		if rel == "" {
@@ -5725,7 +5729,7 @@ func Target(rel, line string, del bool, document string) (string, error) {
 		planned = rel
 		before, _ = x.Row(rel)
 		if del {
-			msg = fmt.Sprintf("已标记 %s 计划删除", rel)
+			msg = fmt.Sprintf(userTargetDeleted.text(x.Config().Language), rel)
 			return x.SetTargetDelete(rel)
 		}
 		same := strings.TrimSpace(line) == "="
@@ -5750,9 +5754,9 @@ func Target(rel, line string, del bool, document string) (string, error) {
 				return err
 			}
 		}
-		msg = fmt.Sprintf("已写入 %s 的目标纲要", rel)
+		msg = fmt.Sprintf(userTargetSaved.text(x.Config().Language), rel)
 		if same {
-			msg += "（同现在：只改实现，纲要不变）\n" + sameApiNote
+			msg += userTargetSame.text(x.Config().Language) + "\n" + sameApiNote
 			if r, ok := x.Row(rel); ok {
 				if keys := base.KeysOf(r.Outline); len(keys) > 0 {
 					msg += "\n" + fmt.Sprintf(sameWithKeysNote, rel, strings.Join(keys, "、"))
@@ -6752,21 +6756,22 @@ func Align(mode string, paths []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("已对齐 %d 个文件的指纹", n), nil
+	return fmt.Sprintf(userAlignDone.text(x.Config().Language), n), nil
 }
 
 // Header replaces the header and/or the ignore and directory configuration.
 func Header(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs, observeFiles, dirs []string, mode ...string) (string, error) {
-	return headerConfig(header, ignoreDirs, ignoreFiles, keepFiles, observeDirs, observeFiles, dirs, mode, nil)
+	return headerConfig(header, ignoreDirs, ignoreFiles, keepFiles, observeDirs, observeFiles, dirs, mode, nil, false)
 }
 
 // headerConfig keeps optional language and header changes in the same transaction.
-func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs, observeFiles, dirs []string, mode []string, language *string) (string, error) {
+func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs, observeFiles, dirs []string, mode []string, language *string, userFacing bool) (string, error) {
+	lang := currentUserLanguage()
 	if len(mode) > 1 || len(mode) == 1 && mode[0] != "" && mode[0] != "build" && mode[0] != "task" {
-		return "", errors.New(headerBadMode)
+		return "", errors.New(userBadMode.text(lang))
 	}
 	if language != nil && *language != "zh" && *language != "en" {
-		return "", errors.New(headerBadLanguage)
+		return "", errors.New(userBadLanguage.text(lang))
 	}
 	x, err := openIndex(repoRoot())
 	if err != nil {
@@ -6813,21 +6818,45 @@ func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs
 	if err != nil {
 		return "", err
 	}
-	msg := "纲要头与配置已更新"
-	if text := outlineLanguageText(x); text != "" {
+	msg := userHeaderUpdated.text(x.Config().Language)
+	if text := userLanguageText(x); text != "" {
 		msg += "\n" + text
 	}
-	if x.Config().Mode == "task" {
-		msg += "\n" + taskModeNote
-	} else if header != "" && !headerUnwritten(x.Header()) {
-		if _, missing := docs(x); len(missing) > 0 {
-			msg += "\n" + fmt.Sprintf(headerDocsPendingNote, docList(missing))
+	if !userFacing {
+		if x.Config().Mode == "task" {
+			msg += "\n" + taskModeNote
+		} else if header != "" && !headerUnwritten(x.Header()) {
+			if _, missing := docs(x); len(missing) > 0 {
+				msg += "\n" + fmt.Sprintf(headerDocsPendingNote, docList(missing))
+			}
 		}
 	}
 	if orphan := orphanKeys(x); len(orphan) > 0 {
 		msg += "\n" + fmt.Sprintf(keysOrphan, strings.Join(orphan, "、"))
 	}
 	return msg, nil
+}
+
+// Read presentation settings without creating, migrating or changing the table.
+func currentUserLanguage() string {
+	if x, err := base.Open(repoRoot()); err == nil {
+		return x.Config().Language
+	}
+	return ""
+}
+
+func userLanguageText(x *base.Index) string {
+	lang := x.Config().Language
+	switch lang {
+	case "zh":
+		return userLanguageZH.text(lang)
+	case "en":
+		return userLanguageEN.text(lang)
+	}
+	if headerUnwritten(x.Header()) {
+		return outlineLanguagePrompt
+	}
+	return ""
 }
 
 // outlineLanguageText is outside the outline cache so configuration changes
