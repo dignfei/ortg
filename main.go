@@ -17,14 +17,35 @@ func main() {
 func commands() []base.Command {
 	lang := currentUserLanguage()
 	return []base.Command{
-		{Name: "scan", Usage: userCommandUsage["scan"].text(lang), Run: func(args []string) error { return printResult(Scan()) }},
-		{Name: "status", Usage: userCommandUsage["status"].text(lang), Run: func(args []string) error { return printResult(Status()) }},
-		{Name: "align", Usage: userCommandUsage["align"].text(lang), Run: runAlign},
+		{Name: "scan", Usage: userText(lang,
+			"对账并建表(无表时)",
+			"Scan and create the outline table if absent",
+		), Run: func(args []string) error { return printResult(Scan()) }},
+		{Name: "status", Usage: userText(lang,
+			"只读对账报告",
+			"Show the read-only alignment report",
+		), Run: func(args []string) error { return printResult(Status()) }},
+		{Name: "align", Usage: userText(lang,
+			"--all | 路径...  人工核对后前移指纹",
+			"--all | paths...  Confirm fingerprints after manual review",
+		), Run: runAlign},
 		{Name: "target", Usage: "--path P --outline L | --path P --delete | --document FILE", Run: runTarget},
-		{Name: "header", Usage: userCommandUsage["header"].text(lang), Run: runHeader},
-		{Name: "hook", Usage: userCommandUsage["hook"].text(lang), Run: runHook},
-		{Name: "mcp", Usage: userCommandUsage["mcp"].text(lang), Run: runMCP},
-		{Name: "graph", Usage: userCommandUsage["graph"].text(lang), Run: func(args []string) error { return printResult(Graph()) }},
+		{Name: "header", Usage: userText(lang,
+			"[--mode build|task|\"\"] [--language zh|en] [--header TEXT]  设置维护模式、纲要语言或纲要头",
+			"[--mode build|task|\"\"] [--language zh|en] [--header TEXT]  Set mode, language or outline header",
+		), Run: runHeader},
+		{Name: "hook", Usage: userText(lang,
+			"--event session|subagent|prompt|pre|post|compact|stop  (宿主 hook 入口,读 stdin)",
+			"--event session|subagent|prompt|pre|post|compact|stop  (host hook entry, reads stdin)",
+		), Run: runHook},
+		{Name: "mcp", Usage: userText(lang,
+			"启动 stdio MCP 服务器",
+			"Start the stdio MCP server",
+		), Run: runMCP},
+		{Name: "graph", Usage: userText(lang,
+			"启动 CBM 常驻进程并刷新本仓库调用图(会话开始时 hook 在后台调用)",
+			"Start the CBM daemon and refresh the repository call graph",
+		), Run: func(args []string) error { return printResult(Graph()) }},
 	}
 }
 
@@ -39,7 +60,10 @@ func printResult(s string, err error) error {
 func runAlign(args []string) error {
 	fs := flag.NewFlagSet("align", flag.ContinueOnError)
 	lang := currentUserLanguage()
-	all := fs.Bool("all", false, userFlagHelp["all"].text(lang))
+	all := fs.Bool("all", false, userText(lang,
+		"前移全部文件",
+		"Confirm all file fingerprints",
+	))
 	if err := fs.Parse(args); err != nil {
 		return base.ErrUsage
 	}
@@ -47,7 +71,10 @@ func runAlign(args []string) error {
 		return printResult(Align("all", nil))
 	}
 	if fs.NArg() == 0 {
-		return fmt.Errorf("%w: %s", base.ErrUsage, userAlignUsage.text(lang))
+		return fmt.Errorf("%w: %s", base.ErrUsage, userText(lang,
+			"align --all 或 align 路径...",
+			"align --all or align paths...",
+		))
 	}
 	return printResult(Align("paths", fs.Args()))
 }
@@ -55,10 +82,22 @@ func runAlign(args []string) error {
 func runTarget(args []string) error {
 	fs := flag.NewFlagSet("target", flag.ContinueOnError)
 	lang := currentUserLanguage()
-	p := fs.String("path", "", userFlagHelp["path"].text(lang))
-	line := fs.String("outline", "", userFlagHelp["outline"].text(lang))
-	del := fs.Bool("delete", false, userFlagHelp["delete"].text(lang))
-	doc := fs.String("document", "", userFlagHelp["document"].text(lang))
+	p := fs.String("path", "", userText(lang,
+		"文件路径",
+		"File path",
+	))
+	line := fs.String("outline", "", userText(lang,
+		"目标纲要行；传 = 表示纲要不变",
+		"Target outline; use = to keep the current outline",
+	))
+	del := fs.Bool("delete", false, userText(lang,
+		"标记计划删除",
+		"Mark a planned deletion",
+	))
+	doc := fs.String("document", "", userText(lang,
+		"整份纲要文档路径",
+		"Path to a complete outline document",
+	))
 	if err := fs.Parse(args); err != nil {
 		return base.ErrUsage
 	}
@@ -76,9 +115,18 @@ func runTarget(args []string) error {
 func runHeader(args []string) error {
 	fs := flag.NewFlagSet("header", flag.ContinueOnError)
 	lang := currentUserLanguage()
-	mode := fs.String("mode", "", userFlagHelp["mode"].text(lang))
-	language := fs.String("language", "", userFlagHelp["language"].text(lang))
-	header := fs.String("header", "", userFlagHelp["header"].text(lang))
+	mode := fs.String("mode", "", userText(lang,
+		"build 全库初始化；task 当前任务；空串恢复旧兼容行为",
+		"build: full initialization; task: current task; empty: legacy behavior",
+	))
+	language := fs.String("language", "", userText(lang,
+		"纲要描述正文语言：zh 中文；en 英文；省略保持当前配置",
+		"Outline description language: zh Chinese; en English; omit to keep the current setting",
+	))
+	header := fs.String("header", "", userText(lang,
+		"整块纲要头",
+		"Complete outline header",
+	))
 	if err := fs.Parse(args); err != nil {
 		return base.ErrUsage
 	}
@@ -290,7 +338,10 @@ func runMCP(args []string) error {
 				if value, exists := a["language"]; exists {
 					selected, ok := value.(string)
 					if !ok {
-						return "", fmt.Errorf("%s", userBadLanguage.text(currentUserLanguage()))
+						return "", fmt.Errorf("%s", userText(currentUserLanguage(),
+							"language 只接受 zh 或 en，配置未写入。",
+							"language must be zh or en; the configuration was not changed.",
+						))
 					}
 					language = &selected
 				}
@@ -298,7 +349,10 @@ func runMCP(args []string) error {
 				if value, exists := a["mode"]; exists {
 					mode, ok := value.(string)
 					if !ok {
-						return "", fmt.Errorf("%s", userBadMode.text(currentUserLanguage()))
+						return "", fmt.Errorf("%s", userText(currentUserLanguage(),
+							"mode 只接受 build、task 或空串（恢复旧兼容行为），配置未写入",
+							"mode must be build, task or an empty string; the configuration was not changed",
+						))
 					}
 					modes = []string{mode}
 				}

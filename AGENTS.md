@@ -16,7 +16,7 @@
 
 - `base/`：底层机制，不含任何产品决策。顶层只经 `base/index.go` 的语义操作与 `base/hookio.go` 的 hook 收发使用它；`tsv`/`fs`/`entry`/`render` 只被 `index.go` 调用。
 - `logic.go`：全部产品策略——状态判定、MCP 工具语义、hook 应答、读写门禁。改行为改这里。
-- `prompt.go`：模型能看到的全部文案只放这里。改一个字就改了系统行为，有测试锁定的文案改了要同改测试。
+- `prompt.go`：模型规则、hook 文案与 MCP 工具说明放这里。用户交互文案在原调用点直接写中文、英文两段，英文紧接中文下一行，由 `userText` 按配置选择，不建集中式文案表。改一个字就改了系统行为，有测试锁定的文案改了要同改测试。
 - `main.go`：只把子命令与 MCP 工具绑定到 `logic.go`，不放逻辑。
 - `migrate/`：把旧版表与纲要文档转成当前格式；核心包不 import 它。
 - Claude Code 与 Codex 的宿主差异全部收敛在 `base/hookio.go`。

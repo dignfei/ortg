@@ -2,178 +2,7 @@ package main
 
 import "strconv"
 
-// All model-facing texts live here and only here.
-
-// userMessage keeps Chinese followed immediately by English. Only public
-// interaction text uses this selector; model rules and hook text stay fixed.
-type userMessage [2]string
-
-func (m userMessage) text(language string) string {
-	if language == "en" {
-		return m[1]
-	}
-	return m[0]
-}
-
-var userCommandUsage = map[string]userMessage{
-	"scan": {
-		"对账并建表(无表时)",
-		"Scan and create the outline table if absent",
-	},
-	"status": {
-		"只读对账报告",
-		"Show the read-only alignment report",
-	},
-	"align": {
-		"--all | 路径...  人工核对后前移指纹",
-		"--all | paths...  Confirm fingerprints after manual review",
-	},
-	"header": {
-		"[--mode build|task|\"\"] [--language zh|en] [--header TEXT]  设置维护模式、纲要语言或纲要头",
-		"[--mode build|task|\"\"] [--language zh|en] [--header TEXT]  Set mode, language or outline header",
-	},
-	"hook": {
-		"--event session|subagent|prompt|pre|post|compact|stop  (宿主 hook 入口,读 stdin)",
-		"--event session|subagent|prompt|pre|post|compact|stop  (host hook entry, reads stdin)",
-	},
-	"mcp": {
-		"启动 stdio MCP 服务器",
-		"Start the stdio MCP server",
-	},
-	"graph": {
-		"启动 CBM 常驻进程并刷新本仓库调用图(会话开始时 hook 在后台调用)",
-		"Start the CBM daemon and refresh the repository call graph",
-	},
-}
-
-var userFlagHelp = map[string]userMessage{
-	"all": {
-		"前移全部文件",
-		"Confirm all file fingerprints",
-	},
-	"path": {
-		"文件路径",
-		"File path",
-	},
-	"outline": {
-		"目标纲要行；传 = 表示纲要不变",
-		"Target outline; use = to keep the current outline",
-	},
-	"delete": {
-		"标记计划删除",
-		"Mark a planned deletion",
-	},
-	"document": {
-		"整份纲要文档路径",
-		"Path to a complete outline document",
-	},
-	"mode": {
-		"build 全库初始化；task 当前任务；空串恢复旧兼容行为",
-		"build: full initialization; task: current task; empty: legacy behavior",
-	},
-	"language": {
-		"纲要描述正文语言：zh 中文；en 英文；省略保持当前配置",
-		"Outline description language: zh Chinese; en English; omit to keep the current setting",
-	},
-	"header": {
-		"整块纲要头",
-		"Complete outline header",
-	},
-}
-
-var userStateNames = map[state]userMessage{
-	stAligned: {
-		"对齐",
-		"Aligned",
-	},
-	stSkeleton: {
-		"无纲要",
-		"Missing outline",
-	},
-	stStale: {
-		"过期",
-		"Stale",
-	},
-	stPending: {
-		"待执行",
-		"Pending",
-	},
-	stPlanned: {
-		"计划新建",
-		"Planned creation",
-	},
-	stTombstone: {
-		"已删除待确认",
-		"Deleted, awaiting confirmation",
-	},
-	stObserveDrift: {
-		"观察变动",
-		"Observed change",
-	},
-}
-
-var (
-	userHeaderUpdated = userMessage{
-		"纲要头与配置已更新",
-		"Outline header and settings updated",
-	}
-	userLanguageZH = userMessage{
-		"纲要语言：中文（zh）。之后新增或更新的描述使用中文，已有纲要默认不变。",
-		"Outline language: Chinese (zh). Subsequent new or updated descriptions use Chinese; existing outlines stay unchanged by default.",
-	}
-	userLanguageEN = userMessage{
-		"纲要语言：英文（en）。之后新增或更新的描述使用英文，已有纲要默认不变。",
-		"Outline language: English (en). Subsequent new or updated descriptions use English; existing outlines stay unchanged by default.",
-	}
-	userBadMode = userMessage{
-		"mode 只接受 build、task 或空串（恢复旧兼容行为），配置未写入",
-		"mode must be build, task or an empty string; the configuration was not changed",
-	}
-	userBadLanguage = userMessage{
-		"language 只接受 zh 或 en，配置未写入。",
-		"language must be zh or en; the configuration was not changed.",
-	}
-	userReportTitle = userMessage{
-		"## 对账报告\n",
-		"## Alignment report\n",
-	}
-	userReportCounts = userMessage{
-		"- 对齐 %d, 观察 %d, 忽略 %d, 已清除 %d\n",
-		"- Aligned %d, Observed %d, Ignored %d, Removed %d\n",
-	}
-	userReportAligned = userMessage{
-		"\n纲要与代码已对齐。\n",
-		"\nThe outlines are aligned with the code.\n",
-	}
-	userAlignUsage = userMessage{
-		"align --all 或 align 路径...",
-		"align --all or align paths...",
-	}
-	userAlignDone = userMessage{
-		"已对齐 %d 个文件的指纹",
-		"Confirmed fingerprints for %d files",
-	}
-	userTargetImported = userMessage{
-		"已导入 %d 个目录段、%d 条目标纲要（新建 %d 行）",
-		"Imported %d sections and %d target outlines (%d new rows)",
-	}
-	userTargetDeleted = userMessage{
-		"已标记 %s 计划删除",
-		"Marked %s for planned deletion",
-	}
-	userTargetSaved = userMessage{
-		"已写入 %s 的目标纲要",
-		"Saved the target outline for %s",
-	}
-	userTargetSame = userMessage{
-		"（同现在：只改实现，纲要不变）",
-		" (same as current: implementation changes only)",
-	}
-	userGraphReady = userMessage{
-		"ortg: CBM 常驻进程已就绪，调用图已刷新(未装 CBM 或 ORTG_CBM=off 时什么都不做)",
-		"ortg: CBM daemon ready and call graph refreshed (no action when CBM is absent or ORTG_CBM=off)",
-	}
-)
+// Model rules, hook text and MCP descriptions live here; user text stays at its call site.
 
 const semanticInitRule = "语义初始化：阅读源码正文（长文件分段读完）及可见的相关测试，AST、导入和符号清单只辅助定位，不能代替正文阅读与语义概括。Role 写实际职责；Uses 按职责与契约的重要性选择强依赖，不按导入顺序截取前五项；API/Constraints 只写有依据的契约与约束，无内容不伪填，不把未提供的固定文案猜写成已知约束。文档或可见测试规定的契约与当前源码实现须分清；已确认的占位、缺失定义或名称绑定缺口及其实际消费者须如实写明，未核实的实现状态不得描述为已实现。条目齐全不等于语义质量已核验。"
 const taskOutlineRule = "任务纲要生成：普通任务先显式用 ortg_header mode=task。先读原任务和可见测试，列出相关仓库相对路径及关联理由，再逐份读正文，仅生成或修订任务和测试有关文件的纲要。沿合法公共对象的构造或获取、目标调用、输出及实际依赖，将必要 helper 和消费者动态纳入。已有有据且对齐的纲要复用，不为凑全库覆盖补无关文件；未相关裸行保持未知，不宣称全库 ready。可见测试缺失时，依据公开接口和可见调用方形成候选并标未验证，不以不可见资料或无当前依据的既往结论推定范围。相关名单只限定纲要生成，不缩小任务、源码、角色或项目规定的验收范围；保留原库存与已有真实纲要，不通过改忽略/观察角色隐藏无关文件。只有用户明确要求全库初始化才用 mode=build。"
@@ -307,11 +136,6 @@ var updateDiscipline = `纲要行纪律：单行；格式 文件名[标签]: Rol
 
 const decisionText = `未对齐清单怎么处置由用户决定，三个选项由程序在用户发出第一句话时直接显示给他，你不要再主动提问，也不要把清单复述一遍。用户回「1」= 逐个读文件、按纪律生成纲要行并用 ortg_update 提交；「2」= 人工已核对，调用 ortg_align mode=all 前移指纹；「3」或没提 = 现在什么都不做，读到或改到哪一个再顺手提交。本条只管这份存量清单：改完某个文件后立即为它提交新纲要仍按硬规则 3 执行，不询问。`
 
-var userReportDecision = userMessage{
-	decisionText,
-	"Choose how to handle unaligned files: 1. update their outlines; 2. confirm manually reviewed outlines with ortg_align; 3. leave them for later (default). Confirm only content you have reviewed; changed files still need updated outlines.",
-}
-
 // decisionPrompt goes to the user verbatim through the systemMessage of the
 // UserPromptSubmit hook: whether the choice is offered, and in what words, must
 // depend neither on the model relaying it nor on the host rendering a
@@ -359,12 +183,6 @@ const updateBadItem = "%q 不是\"路径 完整纲要行\"，本批全部未提�
 const updateDuplicate = "%s：重复路径，本批全部未提交"
 const updateFailed = "%s：%v；本批全部未提交"
 const updateBatchFailed = "提交 %s 失败：%v；本批全部未提交。若最终落盘失败，.bak 可能已更新为批前完整表；当前表与目标字段未提交，会话缓存不变。"
-const updateSubmitted = "已提交 %s 的纲要，指纹已前移，状态：对齐"
-
-var userUpdateSubmitted = userMessage{
-	updateSubmitted,
-	"Submitted the outline for %s; fingerprints updated; status: aligned",
-}
 
 const (
 	prefixDeleted      = "#已删除 "

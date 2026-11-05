@@ -214,20 +214,65 @@ func (s summary) report(language ...string) string {
 		lang = language[0]
 	}
 	var b strings.Builder
-	b.WriteString(userReportTitle.text(lang))
+	b.WriteString(userText(lang,
+		"## 对账报告\n",
+		"## Alignment report\n",
+	))
 	for _, st := range []state{stSkeleton, stStale, stPending, stPlanned, stTombstone, stObserveDrift} {
 		list := s.byState[st]
 		if len(list) == 0 {
 			continue
 		}
 		sort.Strings(list)
-		fmt.Fprintf(&b, "- %s %d: %s\n", userStateNames[st].text(lang), len(list), strings.Join(list, ", "))
+		label := stateNames[st]
+		switch st {
+		case stSkeleton:
+			label = userText(lang,
+				"无纲要",
+				"Missing outline",
+			)
+		case stStale:
+			label = userText(lang,
+				"过期",
+				"Stale",
+			)
+		case stPending:
+			label = userText(lang,
+				"待执行",
+				"Pending",
+			)
+		case stPlanned:
+			label = userText(lang,
+				"计划新建",
+				"Planned creation",
+			)
+		case stTombstone:
+			label = userText(lang,
+				"已删除待确认",
+				"Deleted, awaiting confirmation",
+			)
+		case stObserveDrift:
+			label = userText(lang,
+				"观察变动",
+				"Observed change",
+			)
+		}
+		fmt.Fprintf(&b, "- %s %d: %s\n", label, len(list), strings.Join(list, ", "))
 	}
-	fmt.Fprintf(&b, userReportCounts.text(lang), len(s.byState[stAligned]), len(s.byState[stObserved])+len(s.byState[stObserveDrift]), len(s.byState[stIgnored]), s.purged)
+	fmt.Fprintf(&b, userText(lang,
+		"- 对齐 %d, 观察 %d, 忽略 %d, 已清除 %d\n",
+		"- Aligned %d, Observed %d, Ignored %d, Removed %d\n",
+	), len(s.byState[stAligned]), len(s.byState[stObserved])+len(s.byState[stObserveDrift]), len(s.byState[stIgnored]), s.purged)
 	if s.needsDecision() {
-		b.WriteString("\n" + userReportDecision.text(lang) + "\n")
+		b.WriteString("\n" + userText(lang,
+			"未对齐清单怎么处置由用户决定，三个选项由程序在用户发出第一句话时直接显示给他，你不要再主动提问，也不要把清单复述一遍。用户回「1」= 逐个读文件、按纪律生成纲要行并用 ortg_update 提交；「2」= 人工已核对，调用 ortg_align mode=all 前移指纹；「3」或没提 = 现在什么都不做，读到或改到哪一个再顺手提交。本条只管这份存量清单：改完某个文件后立即为它提交新纲要仍按硬规则 3 执行，不询问。",
+			"Choose how to handle unaligned files: 1. update their outlines; 2. confirm manually reviewed outlines with ortg_align; 3. leave them for later (default). Confirm only content you have reviewed; changed files still need updated outlines.",
+		) + "\n")
 	} else {
-		b.WriteString(userReportAligned.text(lang))
+		b.WriteString(userText(lang,
+			"\n纲要与代码已对齐。\n",
+			"\nThe outlines are aligned with the code.\n",
+		))
 	}
 	return b.String()
 }
@@ -5000,7 +5045,10 @@ func Graph() (string, error) {
 	if err := x.WarmGraph(); err != nil {
 		return "", err
 	}
-	return userGraphReady.text(x.Config().Language), nil
+	return userText(x.Config().Language,
+		"ortg: CBM 常驻进程已就绪，调用图已刷新(未装 CBM 或 ORTG_CBM=off 时什么都不做)",
+		"ortg: CBM daemon ready and call graph refreshed (no action when CBM is absent or ORTG_CBM=off)",
+	), nil
 }
 
 // Status reconciles read-only and reports.
@@ -5617,7 +5665,10 @@ func updateOutlines(entries [][2]string) (string, error) {
 				added = true
 				addedDoc = addedDoc || isDocFile(rel)
 			}
-			msg := fmt.Sprintf(userUpdateSubmitted.text(x.Config().Language), rel)
+			msg := fmt.Sprintf(userText(x.Config().Language,
+				"已提交 %s 的纲要，指纹已前移，状态：对齐",
+				"Submitted the outline for %s; fingerprints updated; status: aligned",
+			), rel)
 			if warn != "" {
 				msg += "\n" + warn
 			}
@@ -5716,7 +5767,10 @@ func Target(rel, line string, del bool, document string) (string, error) {
 			if headerUnwritten(x.Header()) { // rolls the import back
 				return errors.New(headerFirstText(x))
 			}
-			msg = fmt.Sprintf(userTargetImported.text(x.Config().Language), res.Sections, res.Entries, res.Created)
+			msg = fmt.Sprintf(userText(x.Config().Language,
+				"已导入 %d 个目录段、%d 条目标纲要（新建 %d 行）",
+				"Imported %d sections and %d target outlines (%d new rows)",
+			), res.Sections, res.Entries, res.Created)
 			return nil
 		}
 		if rel == "" {
@@ -5729,7 +5783,10 @@ func Target(rel, line string, del bool, document string) (string, error) {
 		planned = rel
 		before, _ = x.Row(rel)
 		if del {
-			msg = fmt.Sprintf(userTargetDeleted.text(x.Config().Language), rel)
+			msg = fmt.Sprintf(userText(x.Config().Language,
+				"已标记 %s 计划删除",
+				"Marked %s for planned deletion",
+			), rel)
 			return x.SetTargetDelete(rel)
 		}
 		same := strings.TrimSpace(line) == "="
@@ -5754,9 +5811,15 @@ func Target(rel, line string, del bool, document string) (string, error) {
 				return err
 			}
 		}
-		msg = fmt.Sprintf(userTargetSaved.text(x.Config().Language), rel)
+		msg = fmt.Sprintf(userText(x.Config().Language,
+			"已写入 %s 的目标纲要",
+			"Saved the target outline for %s",
+		), rel)
 		if same {
-			msg += userTargetSame.text(x.Config().Language) + "\n" + sameApiNote
+			msg += userText(x.Config().Language,
+				"（同现在：只改实现，纲要不变）",
+				" (same as current: implementation changes only)",
+			) + "\n" + sameApiNote
 			if r, ok := x.Row(rel); ok {
 				if keys := base.KeysOf(r.Outline); len(keys) > 0 {
 					msg += "\n" + fmt.Sprintf(sameWithKeysNote, rel, strings.Join(keys, "、"))
@@ -6756,7 +6819,10 @@ func Align(mode string, paths []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf(userAlignDone.text(x.Config().Language), n), nil
+	return fmt.Sprintf(userText(x.Config().Language,
+		"已对齐 %d 个文件的指纹",
+		"Confirmed fingerprints for %d files",
+	), n), nil
 }
 
 // Header replaces the header and/or the ignore and directory configuration.
@@ -6768,10 +6834,16 @@ func Header(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs, obse
 func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs, observeFiles, dirs []string, mode []string, language *string, userFacing bool) (string, error) {
 	lang := currentUserLanguage()
 	if len(mode) > 1 || len(mode) == 1 && mode[0] != "" && mode[0] != "build" && mode[0] != "task" {
-		return "", errors.New(userBadMode.text(lang))
+		return "", errors.New(userText(lang,
+			"mode 只接受 build、task 或空串（恢复旧兼容行为），配置未写入",
+			"mode must be build, task or an empty string; the configuration was not changed",
+		))
 	}
 	if language != nil && *language != "zh" && *language != "en" {
-		return "", errors.New(userBadLanguage.text(lang))
+		return "", errors.New(userText(lang,
+			"language 只接受 zh 或 en，配置未写入。",
+			"language must be zh or en; the configuration was not changed.",
+		))
 	}
 	x, err := openIndex(repoRoot())
 	if err != nil {
@@ -6818,7 +6890,10 @@ func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs
 	if err != nil {
 		return "", err
 	}
-	msg := userHeaderUpdated.text(x.Config().Language)
+	msg := userText(x.Config().Language,
+		"纲要头与配置已更新",
+		"Outline header and settings updated",
+	)
 	if text := userLanguageText(x); text != "" {
 		msg += "\n" + text
 	}
@@ -6837,6 +6912,14 @@ func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs
 	return msg, nil
 }
 
+// userText selects the fixed Chinese or English text written at the call site.
+func userText(language, chinese, english string) string {
+	if language == "en" {
+		return english
+	}
+	return chinese
+}
+
 // Read presentation settings without creating, migrating or changing the table.
 func currentUserLanguage() string {
 	if x, err := base.Open(repoRoot()); err == nil {
@@ -6848,10 +6931,11 @@ func currentUserLanguage() string {
 func userLanguageText(x *base.Index) string {
 	lang := x.Config().Language
 	switch lang {
-	case "zh":
-		return userLanguageZH.text(lang)
-	case "en":
-		return userLanguageEN.text(lang)
+	case "zh", "en":
+		return userText(lang,
+			"纲要语言：中文（zh）。之后新增或更新的描述使用中文，已有纲要默认不变。",
+			"Outline language: English (en). Subsequent new or updated descriptions use English; existing outlines stay unchanged by default.",
+		)
 	}
 	if headerUnwritten(x.Header()) {
 		return outlineLanguagePrompt
