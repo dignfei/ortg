@@ -41,9 +41,11 @@ claude plugin install ortg@ortg
 
 ### Codex
 
-**Windows: ask Codex to install it.** Send this in a local Codex chat on the Windows PC:
+**Windows: ask Codex to install it.** Copy this into a local Codex chat on the Windows PC:
 
-> Install ORTG from https://github.com/dignfei/ortg into Codex on this Windows PC. Run the installation and verify that ORTG starts.
+```text
+Install ORTG from https://github.com/dignfei/ortg into Codex on this Windows PC. Run the installation and verify that ORTG starts.
+```
 
 If you already have the ORTG checkout open, just say “Install ORTG into this Windows Codex.” Codex can reuse the checkout or clone it to a permanent location in your user directory, prepare the Go toolchain if needed, run the [Windows installer](install-windows.ps1), and verify the executable and MCP server. Confirm local permissions if Codex prompts you. Once installation is complete, fully exit and reopen Codex.
 

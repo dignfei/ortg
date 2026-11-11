@@ -41,9 +41,11 @@ claude plugin install ortg@ortg
 
 ### Codex
 
-**Windows：让 Codex 安装。** 在这台电脑的 Codex 本地会话中发送：
+**Windows：让 Codex 安装。** 复制下面这段话，发送到这台电脑的 Codex 本地会话：
 
-> 请从 https://github.com/dignfei/ortg 把 ORTG 安装到这台 Windows 的 Codex。请直接执行安装并验证 ORTG 能启动。
+```text
+请从 https://github.com/dignfei/ortg 把 ORTG 安装到这台 Windows 的 Codex。请直接执行安装并验证 ORTG 能启动。
+```
 
 如果已经在 ORTG 仓库里，只需说「把 ORTG 安装到当前 Windows 的 Codex」。Codex 负责复用检出或将仓库克隆到长期保留的用户目录，按需准备 Go 工具链，执行 [Windows 安装脚本](install-windows.ps1)，再验证程序和 MCP。你不需要复制命令到终端；如果 Codex 请求本机操作权限，请按提示确认。安装完成后，完全退出并重新打开 Codex。
 
