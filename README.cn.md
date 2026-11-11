@@ -6,7 +6,17 @@ ORTG 为 AI 编码代理维护一份随代码更新的项目纲要，减少反�
 
 支持 Claude Code 与 Codex。没有 `ortg.tsv` 的仓库默认不启用，只有用户明确要求创建纲要或运行 `ortg scan` 才建表。
 
-[构建](#获取与构建) · [安装](#安装为插件) · [初始化](#初始化一个仓库) · [日常使用](#日常使用) · [常见问题](#常见问题)
+[一段话安装](#一段话安装) · [构建](#获取与构建) · [手动安装](#安装为插件) · [初始化](#初始化一个仓库) · [日常使用](#日常使用) · [常见问题](#常见问题)
+
+## 一段话安装
+
+在 Windows、Linux 或 macOS 上，把下面同一段话复制到 **Codex 或 Claude Code 的本地会话**：
+
+```text
+请从 https://github.com/dignfei/ortg 把 ORTG 安装到我当前使用的代理。请自动识别当前代理是 Codex 还是 Claude Code，以及它实际运行在 Windows、Linux（含 WSL）还是 macOS，按仓库说明直接执行对应的安装步骤，并验证 ORTG 能启动。
+```
+
+代理负责获取或复用仓库、按需准备 Go 工具链、安装并验证插件。以代理实际运行的系统为准：例如，Windows 原生 Codex 即使打开的是 WSL 仓库，也使用 [Windows 安装脚本](install-windows.ps1)。安装完成后，重启当前代理；如有权限或 hook 信任提示，按提示确认。
 
 ## 获取与构建
 
@@ -30,7 +40,7 @@ go build -ldflags "-s -w" -o build\ortg.exe .
 
 ## 安装为插件
 
-以下安装命令在 ORTG 仓库根目录执行。不使用 Windows 安装脚本时，先确保启动 agent 的环境能通过 PATH 找到 `ortg`。
+以下是手动安装命令，在 ORTG 仓库根目录执行。不使用 Windows 安装脚本时，先确保启动 agent 的环境能通过 PATH 找到 `ortg`。
 
 ### Claude Code
 
@@ -41,16 +51,8 @@ claude plugin install ortg@ortg
 
 ### Codex
 
-**Windows：让 Codex 安装。** 复制下面这段话，发送到这台电脑的 Codex 本地会话：
-
-```text
-请从 https://github.com/dignfei/ortg 把 ORTG 安装到这台 Windows 的 Codex。请直接执行安装并验证 ORTG 能启动。
-```
-
-如果已经在 ORTG 仓库里，只需说「把 ORTG 安装到当前 Windows 的 Codex」。Codex 负责复用检出或将仓库克隆到长期保留的用户目录，按需准备 Go 工具链，执行 [Windows 安装脚本](install-windows.ps1)，再验证程序和 MCP。你不需要复制命令到终端；如果 Codex 请求本机操作权限，请按提示确认。安装完成后，完全退出并重新打开 Codex。
-
 <details>
-<summary>手动安装（备用）</summary>
+<summary>Windows 安装脚本</summary>
 
 从开始菜单打开 PowerShell，在 ORTG 仓库根目录运行：
 
@@ -106,7 +108,7 @@ default_tools_approval_mode = "approve"
 
 ### 升级
 
-Windows 上可以对 Codex 说「请更新本机 Codex 的 ORTG，并验证新版能启动」，然后完全重启 Codex。手动升级时，在更新后的仓库重新运行安装脚本。其他环境先从更新后的源码重新构建二进制，再更新插件并重启会话。插件缓存是安装时的快照，不会自动跟随工作树。
+让代理升级时，把[上面的安装话术](#一段话安装)中的「安装」改成「更新」。手动升级 Windows Codex 时，在更新后的仓库重新运行安装脚本，再完全重启 Codex。其他环境先从更新后的源码重新构建二进制，再更新插件并重启会话。插件缓存是安装时的快照，不会自动跟随工作树。
 
 Claude Code 可在提交更新后执行：
 

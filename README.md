@@ -6,7 +6,17 @@ ORTG maintains a project outline for AI coding agents and keeps it in sync with 
 
 Supports Claude Code and Codex. Repositories without `ortg.tsv` stay inactive until you explicitly request initialization or run `ortg scan`.
 
-[Build](#build) · [Install](#install-as-a-plugin) · [Initialize](#initialize-a-repository) · [Daily use](#daily-use) · [FAQ](#faq)
+[Install with a prompt](#install-with-a-prompt) · [Build](#build) · [Manual installation](#install-as-a-plugin) · [Initialize](#initialize-a-repository) · [Daily use](#daily-use) · [FAQ](#faq)
+
+## Install with a prompt
+
+On Windows, Linux, or macOS, paste the same prompt into a **local Codex or Claude Code session**:
+
+```text
+Install ORTG from https://github.com/dignfei/ortg into the agent I am using now. Detect whether this is Codex or Claude Code and whether it actually runs on Windows, Linux (including WSL), or macOS. Follow the matching instructions in the repository, perform the installation, and verify that ORTG starts.
+```
+
+The agent gets or reuses the checkout, prepares Go if needed, and installs and verifies the plugin. The agent's runtime determines what to install: for example, native Windows Codex uses the [Windows installer](install-windows.ps1) even when the checkout is in WSL. Restart the agent after installation, and respond to any permission or hook trust prompts.
 
 ## Build
 
@@ -30,7 +40,7 @@ Restart your terminal and agent after changing PATH. See [AGENTS.md](AGENTS.md) 
 
 ## Install as a plugin
 
-Run the following installation commands from the ORTG repository root. When not using the Windows installer, first make sure `ortg` is on PATH in the environment that starts your agent.
+Run the manual installation commands below from the ORTG repository root. When not using the Windows installer, first make sure `ortg` is on PATH in the environment that starts your agent.
 
 ### Claude Code
 
@@ -41,16 +51,8 @@ claude plugin install ortg@ortg
 
 ### Codex
 
-**Windows: ask Codex to install it.** Copy this into a local Codex chat on the Windows PC:
-
-```text
-Install ORTG from https://github.com/dignfei/ortg into Codex on this Windows PC. Run the installation and verify that ORTG starts.
-```
-
-If you already have the ORTG checkout open, just say “Install ORTG into this Windows Codex.” Codex can reuse the checkout or clone it to a permanent location in your user directory, prepare the Go toolchain if needed, run the [Windows installer](install-windows.ps1), and verify the executable and MCP server. Confirm local permissions if Codex prompts you. Once installation is complete, fully exit and reopen Codex.
-
 <details>
-<summary>Manual installation (fallback)</summary>
+<summary>Windows installer</summary>
 
 Open PowerShell from the Start menu and run the installer from the ORTG checkout:
 
@@ -106,7 +108,7 @@ Choose either the plugin server or manual registration. Do not also copy hooks i
 
 ### Upgrade
 
-On Windows, ask Codex to “Update ORTG for this Windows Codex and verify that the new version starts,” then fully restart Codex. For a manual upgrade, rerun the installer from the updated checkout. On other setups, rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
+To have the agent upgrade ORTG, replace “Install” with “Update” in the [prompt above](#install-with-a-prompt). For a manual upgrade on Windows Codex, rerun the installer from the updated checkout and fully restart Codex. On other setups, rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
 
 For Claude Code, after committing the changes, run:
 
