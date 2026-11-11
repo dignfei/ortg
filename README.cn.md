@@ -19,19 +19,18 @@ CGO_ENABLED=0 go build -ldflags "-s -w" -o build/ortg .
 ln -sf "$PWD/build/ortg" /usr/local/bin/ortg
 ```
 
-也可把二进制放进其他 PATH 目录。Windows 在 PowerShell 中构建，并把所在目录加入用户 PATH：
+也可把二进制放进其他 PATH 目录。Windows Codex 使用下文的安装脚本；若只需要构建 Windows 原生程序，在 PowerShell 中运行：
 
 ```powershell
 $env:CGO_ENABLED = "0"
 go build -ldflags "-s -w" -o build\ortg.exe .
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$PWD\build", "User")
 ```
 
 修改 PATH 后重开终端和 agent。开发与测试说明见 [AGENTS.md](AGENTS.md)；完整测试使用 `go test ./...`，部分测试需要 `bash` 和 `python`，请在 Linux、macOS 或 WSL 中运行。
 
 ## 安装为插件
 
-先确保启动 agent 的环境能通过 PATH 找到 `ortg`。以下安装命令在 ORTG 仓库根目录执行。
+以下安装命令在 ORTG 仓库根目录执行。不使用 Windows 安装脚本时，先确保启动 agent 的环境能通过 PATH 找到 `ortg`。
 
 ### Claude Code
 
@@ -41,6 +40,16 @@ claude plugin install ortg@ortg
 ```
 
 ### Codex
+
+Windows：从开始菜单打开 PowerShell，在 ORTG 仓库根目录运行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+
+[安装脚本](install-windows.ps1) 会用 Windows 的 Go 构建 Windows 检出，或用对应发行版的 Go 构建 WSL 检出。脚本将程序装到 MSIX 应用数据目录之外的 `%USERPROFILE%\.ortg\bin`，设置用户 PATH，再安装并验证 Codex 插件。请只在可信的检出目录运行；执行策略参数只对本次 PowerShell 进程有效。若已有与当前源码版本一致的 Windows 原生程序，可加上 `-BinaryPath path\to\ortg.exe`。安装完成后，完全退出并重新打开 Codex。
+
+Linux 和 macOS：
 
 ```bash
 codex plugin marketplace add "$PWD"
@@ -84,7 +93,7 @@ default_tools_approval_mode = "approve"
 
 ### 升级
 
-先从更新后的源码重新构建二进制，再更新插件并重启会话。插件缓存是安装时的快照，不会自动跟随工作树。
+Windows Codex 在更新后的仓库重新运行安装脚本，再完全重启 Codex。其他环境先从更新后的源码重新构建二进制，再更新插件并重启会话。插件缓存是安装时的快照，不会自动跟随工作树。
 
 Claude Code 可在提交更新后执行：
 

@@ -19,19 +19,18 @@ CGO_ENABLED=0 go build -ldflags "-s -w" -o build/ortg .
 ln -sf "$PWD/build/ortg" /usr/local/bin/ortg
 ```
 
-You can place the binary in another directory on PATH. On Windows, build in PowerShell and add its directory to your user PATH:
+You can place the binary in another directory on PATH. For Windows Codex, use the installer below. To build only the native Windows binary in PowerShell:
 
 ```powershell
 $env:CGO_ENABLED = "0"
 go build -ldflags "-s -w" -o build\ortg.exe .
-[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$PWD\build", "User")
 ```
 
 Restart your terminal and agent after changing PATH. See [AGENTS.md](AGENTS.md) for development instructions. Run the full test suite with `go test ./...`; some tests require `bash` and `python`, so use Linux, macOS, or WSL.
 
 ## Install as a plugin
 
-Make sure `ortg` is on PATH in the environment that starts your agent. Run the following installation commands from the ORTG repository root.
+Run the following installation commands from the ORTG repository root. When not using the Windows installer, first make sure `ortg` is on PATH in the environment that starts your agent.
 
 ### Claude Code
 
@@ -41,6 +40,16 @@ claude plugin install ortg@ortg
 ```
 
 ### Codex
+
+On Windows, open PowerShell from the Start menu and run the installer from the ORTG checkout:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+
+[The installer](install-windows.ps1) uses Go on Windows for a Windows checkout, or Go in the corresponding WSL distribution for a WSL checkout. It installs to `%USERPROFILE%\.ortg\bin` outside the MSIX app data directory, sets your user PATH, and installs and verifies the Codex plugin. Run it only from a checkout you trust; the execution policy option applies to this PowerShell process only. To use an existing Windows executable of the same version, append `-BinaryPath path\to\ortg.exe`. Fully exit and reopen Codex after installation.
+
+On Linux and macOS:
 
 ```bash
 codex plugin marketplace add "$PWD"
@@ -84,7 +93,7 @@ Choose either the plugin server or manual registration. Do not also copy hooks i
 
 ### Upgrade
 
-Rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
+For Windows Codex, rerun the installer from the updated checkout and fully restart Codex. On other setups, rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
 
 For Claude Code, after committing the changes, run:
 
