@@ -110,15 +110,32 @@ func classify(f base.Fact) state {
 
 type summary struct {
 	byState map[state][]string
+	folders map[string]string
 	purged  int
+}
+
+// add preserves file counts while keeping folder-owned paths out of reports.
+func (s *summary) add(x *base.Index, f base.Fact) state {
+	row, _ := x.Row(f.Path)
+	if !isDirRow(row.Outline) {
+		if folder, ok := folderOwner(x, f.Path); ok {
+			if s.folders == nil {
+				s.folders = map[string]string{}
+			}
+			s.folders[f.Path] = folder.Path
+			f.Observed = true
+		}
+	}
+	st := classify(f)
+	s.byState[st] = append(s.byState[st], f.Path)
+	return st
 }
 
 // apply performs the writes each fact implies; must run inside Batch.
 func apply(x *base.Index, facts []base.Fact) (summary, error) {
 	s := summary{byState: map[state][]string{}}
 	for _, f := range facts {
-		st := classify(f)
-		s.byState[st] = append(s.byState[st], f.Path)
+		st := s.add(x, f)
 		if err := x.SetIgnored(f.Path, f.Ignored); err != nil {
 			return s, err
 		}
@@ -223,7 +240,19 @@ func (s summary) report(language ...string) string {
 		if len(list) == 0 {
 			continue
 		}
-		sort.Strings(list)
+		var paths []string
+		folders := map[string]int{}
+		for _, p := range list {
+			if folder := s.folders[p]; folder != "" {
+				folders[folder]++
+			} else {
+				paths = append(paths, p)
+			}
+		}
+		for folder, count := range folders {
+			paths = append(paths, fmt.Sprintf("%s/ (%d)", folder, count))
+		}
+		sort.Strings(paths)
 		label := stateNames[st]
 		switch st {
 		case stSkeleton:
@@ -257,7 +286,7 @@ func (s summary) report(language ...string) string {
 				"Observed change",
 			)
 		}
-		fmt.Fprintf(&b, "- %s %d: %s\n", label, len(list), strings.Join(list, ", "))
+		fmt.Fprintf(&b, "- %s %d: %s\n", label, len(list), strings.Join(paths, ", "))
 	}
 	fmt.Fprintf(&b, userText(lang,
 		"- 对齐 %d, 观察 %d, 忽略 %d, 已清除 %d\n",
@@ -312,7 +341,7 @@ func taskDependencyHints(x *base.Index, c *sentCache, roots []base.Row, s summar
 		return "uses-pending:" + owner + "\x00" + dep + "\x00" + stateNames[pending[dep]]
 	}
 	for _, r := range x.Rows() {
-		if r.Outline == "" || c.rows[r.Path] != rowPrint(r) || r.Ignored || r.Deleted || !r.Exists || x.Excluded(r.Path, reconcileOpts) || x.Observed(r.Path, reconcileOpts) {
+		if r.Outline == "" || c.rows[r.Path] != rowPrint(r) || r.Ignored || r.Deleted || !r.Exists || x.Excluded(r.Path, reconcileOpts) || isObserved(x, r.Path) {
 			continue
 		}
 		for _, dep := range x.UsesItems(r.Outline) {
@@ -396,7 +425,7 @@ func policyCandidates(x *base.Index) string {
 	var rows []base.Row
 	for _, r := range x.Rows() {
 		if !r.Ignored && !r.Deleted && r.Exists && !isDirRow(r.Outline) &&
-			!x.Excluded(r.Path, reconcileOpts) && !x.Observed(r.Path, reconcileOpts) && policyDocumentPath(r.Path) {
+			!x.Excluded(r.Path, reconcileOpts) && !isObserved(x, r.Path) && policyDocumentPath(r.Path) {
 			rows = append(rows, r)
 		}
 	}
@@ -574,7 +603,7 @@ func openOrBootstrap(root string) (*base.Index, string, error) {
 func renderOpts(x *base.Index, module string) base.RenderOptions {
 	return base.RenderOptions{
 		Include: func(r base.Row) bool {
-			return !r.Ignored && (isDirRow(r.Outline) || !x.Observed(r.Path, reconcileOpts)) &&
+			return !r.Ignored && (isDirRow(r.Outline) || !isObserved(x, r.Path)) &&
 				(module == "" || module == "*" || strings.EqualFold(moduleKey(r), module))
 		},
 		DirTitle: x.Config().Dirs,
@@ -589,6 +618,24 @@ func renderOpts(x *base.Index, module string) base.RenderOptions {
 func isDirRow(outline string) bool {
 	i := strings.IndexByte(outline, '[')
 	return i > 0 && outline[i-1] == '/'
+}
+
+// folderOwner is independent of observe/keep configuration, including deletions.
+func folderOwner(x *base.Index, rel string) (base.Row, bool) {
+	for d := path.Dir(rel); d != rel; d = path.Dir(d) {
+		if row, ok := x.Row(d); ok && isDirRow(row.Outline) {
+			return row, true
+		}
+		if d == "." || d == "/" {
+			break
+		}
+	}
+	return base.Row{}, false
+}
+
+func isObserved(x *base.Index, rel string) bool {
+	_, covered := folderOwner(x, rel)
+	return covered || x.Observed(rel, reconcileOpts)
 }
 
 // reconcileAndApply runs one full reconciliation inside a batch.
@@ -1544,7 +1591,7 @@ func gateCall(x *base.Index, tool, path, dir, command string) string {
 		}
 		var unplanned []string
 		for _, w := range writes {
-			if (c.planned[w] && (!targeted[w] || reviewed)) || x.Observed(w, reconcileOpts) {
+			if (c.planned[w] && (!targeted[w] || reviewed)) || isObserved(x, w) {
 				continue
 			}
 			if targeted[w] {
@@ -5063,8 +5110,7 @@ func Status() (string, error) {
 	}
 	s := summary{byState: map[state][]string{}}
 	for _, f := range facts {
-		st := classify(f)
-		s.byState[st] = append(s.byState[st], f.Path)
+		s.add(x, f)
 	}
 	overviewMu.Lock()
 	defer overviewMu.Unlock()
@@ -5486,7 +5532,7 @@ func keyContracts(x *base.Index, set, quoted map[string]bool) ([]string, map[str
 			}
 			var miss []string
 			for _, p := range x.FilesContaining(lit) {
-				if !held[p] && !x.Observed(p, reconcileOpts) {
+				if !held[p] && !isObserved(x, p) {
 					miss = append(miss, p)
 				}
 			}
@@ -5602,11 +5648,17 @@ func updateOutlines(entries [][2]string) (string, error) {
 		for _, entry := range entries {
 			if old, _ := x.Row(entry[0]); old.Outline == "" {
 				for _, r := range x.Rows() {
-					if r.Outline == "" && !r.Ignored && !r.Deleted && r.Exists && !x.Observed(r.Path, reconcileOpts) {
+					if r.Outline == "" && !r.Ignored && !r.Deleted && r.Exists && !isObserved(x, r.Path) {
 						remaining[r.Path] = true
 					}
 				}
 				break
+			}
+		}
+		batchFolders := map[string]bool{}
+		for _, entry := range entries {
+			if isDirRow(entry[1]) {
+				batchFolders[entry[0]] = true
 			}
 		}
 		var added, addedDoc bool
@@ -5623,11 +5675,28 @@ func updateOutlines(entries [][2]string) (string, error) {
 			if st, err := os.Stat(filepath.Join(x.Root(), filepath.FromSlash(rel))); err == nil && st.IsDir() != dir {
 				return fmt.Errorf(dirRowMismatch, rel)
 			}
+			if !dir {
+				folder, covered := folderOwner(x, rel)
+				for d := path.Dir(rel); !covered && d != rel; d = path.Dir(d) {
+					if batchFolders[d] {
+						folder.Path, covered = d, true
+					}
+					if d == "." || d == "/" {
+						break
+					}
+				}
+				if covered {
+					return fmt.Errorf(userText(x.Config().Language,
+						"%s 属于目录纲要 %s/，不再提交逐文件纲要；请更新目录纲要",
+						"%s is covered by the folder outline %s/; update the folder outline instead of submitting a file outline",
+					), rel, folder.Path)
+				}
+			}
 			// Directory outlines bypass the tiers of their contained files.
 			if !dir && x.Excluded(rel, reconcileOpts) {
 				return fmt.Errorf("%s 命中排除或忽略规则，不进纲要", rel)
 			}
-			if !dir && x.Observed(rel, reconcileOpts) {
+			if !dir && isObserved(x, rel) {
 				return fmt.Errorf("%s 是观察档(observe_dirs/observe_files)：只记指纹、不写纲要，写了也不会渲染进整份纲要。确实要为它建立认知，把它加进 keep_files", rel)
 			}
 			if !dir && !isDocFile(rel) && len(missingDocs) > 0 {
@@ -5673,6 +5742,24 @@ func updateOutlines(entries [][2]string) (string, error) {
 				msg += "\n" + warn
 			}
 			messages = append(messages, msg)
+		}
+		cfg := x.Config()
+		configChanged := false
+		for _, entry := range entries {
+			if isDirRow(entry[1]) && !slices.Contains(cfg.ObserveDirs, entry[0]) {
+				cfg.ObserveDirs = append(cfg.ObserveDirs, entry[0])
+				configChanged = true
+			}
+		}
+		if configChanged {
+			if err := x.SetConfig(cfg); err != nil {
+				return err
+			}
+		}
+		for p := range remaining {
+			if isObserved(x, p) {
+				delete(remaining, p)
+			}
 		}
 		if !unwritten {
 			initComplete = added && len(remaining) == 0 && mode != "task"
@@ -5909,7 +5996,7 @@ func depsOf(line string) string {
 func hasSourceOutline(x *base.Index) bool {
 	for _, r := range x.Rows() {
 		if r.Outline != "" && !isDirRow(r.Outline) && !isDocFile(r.Path) && r.Exists && !r.Ignored && !r.Deleted &&
-			!x.Excluded(r.Path, reconcileOpts) && !x.Observed(r.Path, reconcileOpts) {
+			!x.Excluded(r.Path, reconcileOpts) && !isObserved(x, r.Path) {
 			return true
 		}
 	}
@@ -5920,7 +6007,7 @@ func hasSourceOutline(x *base.Index) bool {
 // observe tier, still lacks an outline.
 func othersUnoutlined(x *base.Index, rel string) bool {
 	for _, r := range x.Rows() {
-		if r.Path != rel && r.Outline == "" && !r.Ignored && !r.Deleted && r.Exists && !x.Observed(r.Path, reconcileOpts) {
+		if r.Path != rel && r.Outline == "" && !r.Ignored && !r.Deleted && r.Exists && !isObserved(x, r.Path) {
 			return true
 		}
 	}
@@ -5970,7 +6057,7 @@ func isDocFile(rel string) bool {
 // those of them that still lack an outline.
 func docs(x *base.Index) (all, missing []string) {
 	for _, r := range x.Rows() {
-		if r.Ignored || r.Deleted || !r.Exists || !isDocFile(r.Path) || x.Observed(r.Path, reconcileOpts) {
+		if r.Ignored || r.Deleted || !r.Exists || !isDocFile(r.Path) || isObserved(x, r.Path) {
 			continue
 		}
 		all = append(all, r.Path)
@@ -6626,7 +6713,7 @@ func trackWriteProof(event string, in base.HookInput, x *base.Index, cwd string)
 		task := x.Config().Mode == "task"
 		files := map[string]string{}
 		for _, p := range writeCandidates(x, in, cwd) {
-			if p == "." || x.Excluded(p, reconcileOpts) || x.Observed(p, reconcileOpts) {
+			if p == "." || x.Excluded(p, reconcileOpts) || isObserved(x, p) {
 				continue
 			}
 			if f, _ := x.Inspect(p); f.ContentToken != "" {
@@ -6676,7 +6763,7 @@ func trackWriteProof(event string, in base.HookInput, x *base.Index, cwd string)
 		}
 		finalFiles := map[string]string{}
 		for p, before := range b.Files {
-			if x.Excluded(p, reconcileOpts) || x.Observed(p, reconcileOpts) {
+			if x.Excluded(p, reconcileOpts) || isObserved(x, p) {
 				continue
 			}
 			f, _ := x.Inspect(p)
@@ -6788,7 +6875,7 @@ func Align(mode string, paths []string) (string, error) {
 					continue // preserve Align's legacy handling of unrelated paths
 				}
 				_, pending := s.Pending[rel]
-				if !pending && len(images[rel]) == 0 || x.Excluded(rel, reconcileOpts) || x.Observed(rel, reconcileOpts) {
+				if !pending && len(images[rel]) == 0 || x.Excluded(rel, reconcileOpts) || isObserved(x, rel) {
 					continue
 				}
 				f, _ := x.Inspect(rel)
@@ -7238,7 +7325,7 @@ func fileHookReply(event string, in base.HookInput, x *base.Index, rel string) s
 	// Observed files are watched, not authored: never ask for an outline. An
 	// edit under a folder outline still gets that outline, since its
 	// description ("read-only, patch upstream") is the constraint that matters.
-	if x.Excluded(rel, reconcileOpts) || x.Observed(rel, reconcileOpts) {
+	if x.Excluded(rel, reconcileOpts) || isObserved(x, rel) {
 		if event == "pre" {
 			return folderPreNote(x, in.SessionID, rel)
 		}
@@ -7312,7 +7399,7 @@ func shellNote(x *base.Index, in base.HookInput, cwd string) string {
 	var skeleton, stale, changed []string
 	seen := map[string]bool{}
 	consider := func(rel string, allowSkeleton bool) {
-		if seen[rel] || x.Excluded(rel, reconcileOpts) || x.Observed(rel, reconcileOpts) {
+		if seen[rel] || x.Excluded(rel, reconcileOpts) || isObserved(x, rel) {
 			return
 		}
 		seen[rel] = true
@@ -7862,15 +7949,8 @@ func targetNote(rel string, row base.Row) string {
 // folderPreNote injects, before an edit, the folder outline of the nearest
 // directory above rel that has one, once per session and file; "" when none.
 func folderPreNote(x *base.Index, session, rel string) string {
-	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
-		row, ok := x.Row(d)
-		if !ok || !isDirRow(row.Outline) {
-			continue
-		}
-		if !base.InjectOnce(session, "folder:"+rel) {
-			return ""
-		}
-		return fmt.Sprintf(folderPreText, rel, d, row.Outline)
+	if row, ok := folderOwner(x, rel); ok && base.InjectOnce(session, "folder:"+rel) {
+		return fmt.Sprintf(folderPreText, rel, row.Path, row.Outline)
 	}
 	return ""
 }
@@ -7937,7 +8017,7 @@ func relatedNote(x *base.Index, rs []base.Relation) string {
 // cognition-tier file with an outline; the full line is already in the overview.
 func liveHead(x *base.Index, p string) (string, bool) {
 	row, ok := x.Row(p)
-	if !ok || row.Outline == "" || row.Deleted || x.Excluded(p, reconcileOpts) || x.Observed(p, reconcileOpts) {
+	if !ok || row.Outline == "" || row.Deleted || x.Excluded(p, reconcileOpts) || isObserved(x, p) {
 		return "", false
 	}
 	head, _, _ := strings.Cut(row.Outline, " | ")
