@@ -10,13 +10,13 @@ Supports Claude Code and Codex. Repositories without `ortg.tsv` stay inactive un
 
 ## Install with a prompt
 
-On Windows, Linux, or macOS, paste the same prompt into a **local Codex or Claude Code session**:
+On Windows, Linux, or macOS, send this to a **local Codex or Claude Code session**:
 
 ```text
-Install ORTG from https://github.com/dignfei/ortg into the agent I am using now. Detect whether this is Codex or Claude Code and whether it actually runs on Windows, Linux (including WSL), or macOS. Follow the matching instructions in the repository, perform the installation, and verify that ORTG starts.
+Install https://github.com/dignfei/ortg
 ```
 
-The agent gets or reuses the checkout, prepares Go if needed, and installs and verifies the plugin. The agent's runtime determines what to install: for example, native Windows Codex uses the [Windows installer](install-windows.ps1) even when the checkout is in WSL. Restart the agent after installation, and respond to any permission or hook trust prompts.
+The agent follows the [local installation instructions](AGENTS.md#本机安装) to detect its host and runtime (including WSL), choose the matching steps, and install and verify ORTG. Restart the agent after installation, and respond to any permission or hook trust prompts.
 
 ## Build
 

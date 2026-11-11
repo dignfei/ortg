@@ -2,6 +2,14 @@
 
 给参与开发 ORTG 的 AI 编码代理与贡献者看。Claude Code 经 `CLAUDE.md` 引入本文件，Codex 直接读本文件。用户文档见 [English](README.md) / [简体中文](README.cn.md)，完整规则见 [docs/rules.md](docs/rules.md)；它们与代码不一致时以代码为准。
 
+## 本机安装
+
+用户发送「安装 https://github.com/dignfei/ortg」或对应的英文请求，就是请代理在本机执行安装。用「更新」则执行升级。按下面的顺序完成，不只返回命令：
+
+1. 识别当前宿主是 Codex 还是 Claude Code，以及该宿主实际运行在 Windows、Linux（含 WSL）还是 macOS。以宿主为准，不凭仓库路径猜系统。复用可信检出，或克隆到长期保留的用户目录；保留用户的未提交改动。
+2. Windows 原生 Codex 执行 [Windows 安装脚本](install-windows.ps1)，即使仓库在 WSL 中也如此。其他组合按 [README 的构建和插件安装说明](README.cn.md#安装为插件)准备 Go、构建与宿主匹配的二进制、加入其 PATH，再注册当前宿主的插件。Windows 原生 Claude Code 使用 Windows 原生 `ortg.exe`；WSL 内运行的宿主使用 Linux 二进制。只安装当前宿主的插件。
+3. 验证宿主能找到 `ortg`、加载插件并启动 MCP。报告验证结果及需要用户完成的重启或信任提示；不要替用户绕过宿主审批。
+
 ## 构建与测试
 
 - Go 1.27（`go.mod` 声明），只用标准库，零第三方依赖。
