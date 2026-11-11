@@ -1,5 +1,7 @@
 # ORTG v2
 
+[English](README.md) | **简体中文**
+
 ORTG 为 AI 编码代理维护一份随代码更新的项目纲要，减少反复阅读源码。每个文件一行摘要，状态保存在仓库根的 `ortg.tsv`；模型通过 MCP 读写，hook 负责对账、提醒和改动计划检查。
 
 支持 Claude Code 与 Codex。没有 `ortg.tsv` 的仓库默认不启用，只有用户明确要求创建纲要或运行 `ortg scan` 才建表。

@@ -1,6 +1,6 @@
 # ORTG 开发指南
 
-给参与开发 ORTG 的 AI 编码代理与贡献者看。Claude Code 经 `CLAUDE.md` 引入本文件，Codex 直接读本文件。用户文档见 [README.md](README.md)，完整规则见 [docs/rules.md](docs/rules.md)；它们与代码不一致时以代码为准。
+给参与开发 ORTG 的 AI 编码代理与贡献者看。Claude Code 经 `CLAUDE.md` 引入本文件，Codex 直接读本文件。用户文档见 [English](README.md) / [简体中文](README.cn.md)，完整规则见 [docs/rules.md](docs/rules.md)；它们与代码不一致时以代码为准。
 
 ## 构建与测试
 
@@ -8,7 +8,7 @@
 - 构建：`CGO_ENABLED=0 go build -o build/ortg .`
 - 测试：`go test ./...`；`go test -short ./...` 跳过真编译二进制的集成测试。
 - 提交前：`gofmt -l .` 无输出、`go vet ./...` 通过、`go test ./...` 全过。
-- 装成插件调试见 README「安装为插件」。改了 `hooks/*.json` 或插件清单后，要卸载插件、删缓存再重装，宿主才会读到新版本。
+- 装成插件调试见 [README.cn.md「安装为插件」](README.cn.md#安装为插件)。改了 `hooks/*.json` 或插件清单后，要卸载插件、删缓存再重装，宿主才会读到新版本。
 
 ## 代码布局
 
@@ -25,7 +25,7 @@
 
 - 版本号只写在 `.codex-plugin/plugin.json` 一处：二进制构建时经 `go:embed` 读取；Claude Code 以 git 提交哈希作插件版本，它的两份清单不写 `version`（`manifest_test.go` 校验）。
 - `hooks/hooks.json` 与 `hooks/codex.json` 的命令式条目必须一模一样；新增 hook 事件要同改两份文件与 `manifest_test.go`。
-- 行为变了，同步改 `README.md` 与 `docs/rules.md`。
+- 行为变了，同步改英文 `README.md`、中文 `README.cn.md` 与 `docs/rules.md`；两份手册保持结构和操作说明一致，顶部互链。
 
 ## 用 ORTG 开发 ORTG
 
