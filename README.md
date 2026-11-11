@@ -16,7 +16,7 @@ On Windows, Linux, or macOS, send this to a **local Codex or Claude Code session
 Install https://github.com/dignfei/ortg
 ```
 
-The agent follows the [local installation instructions](AGENTS.md#本机安装) to detect its host and runtime (including WSL), choose the matching steps, and install and verify ORTG. Restart the agent after installation, and respond to any permission or hook trust prompts.
+Restart the agent after installation, and respond to any permission or hook trust prompts.
 
 ## Build
 
