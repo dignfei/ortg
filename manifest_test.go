@@ -26,7 +26,8 @@ func TestManifestsAgree(t *testing.T) {
 	// embeds. Claude Code versions the plugin by git commit: a version in its
 	// manifests would be a second copy to keep in step, and would pin the
 	// cache so that a new commit is "already up to date".
-	if v := read(".codex-plugin/plugin.json")["version"]; v != version || version == "dev" {
+	codexManifest := read(".codex-plugin/plugin.json")
+	if v := codexManifest["version"]; v != version || version == "dev" {
 		t.Errorf(".codex-plugin/plugin.json version %v, binary %s", v, version)
 	}
 	if v, ok := read(".claude-plugin/plugin.json")["version"]; ok {
@@ -39,6 +40,25 @@ func TestManifestsAgree(t *testing.T) {
 	}
 	if v, ok := plugins[0].(map[string]any)["version"]; ok {
 		t.Errorf("marketplace entry carries version %v; Claude Code versions by commit", v)
+	}
+	// A plugin refresh must preserve Codex's host and config directory.
+	// Keep the root declaration neutral so Claude Code still starts its own MCP.
+	claudeMCP, _ := read(".mcp.json")["mcpServers"].(map[string]any)
+	codexMCP, _ := codexManifest["mcpServers"].(map[string]any)
+	claudeORTG, _ := claudeMCP["ortg"].(map[string]any)
+	codexORTG, _ := codexMCP["ortg"].(map[string]any)
+	if len(claudeMCP) != 1 || len(codexMCP) != 1 ||
+		claudeORTG["command"] != "ortg" || codexORTG["command"] != "ortg" ||
+		!reflect.DeepEqual(claudeORTG["args"], []any{"mcp"}) || !reflect.DeepEqual(claudeORTG["args"], codexORTG["args"]) {
+		t.Error("each host must register a single ortg mcp server")
+	}
+	claudeEnv, _ := claudeORTG["env"].(map[string]any)
+	codexEnv, _ := codexORTG["env"].(map[string]any)
+	if _, ok := claudeEnv["ORTG_AGENT"]; ok {
+		t.Error("the root MCP declaration must not force a host")
+	}
+	if codexEnv["ORTG_AGENT"] != "codex" || !reflect.DeepEqual(codexORTG["env_vars"], []any{"CODEX_HOME"}) {
+		t.Error("the Codex MCP declaration must set ORTG_AGENT=codex and forward CODEX_HOME")
 	}
 	// Hooks reach every repo, this one included, through the installed plugin.
 	// A copy in the repo's own settings is not a fallback but a second

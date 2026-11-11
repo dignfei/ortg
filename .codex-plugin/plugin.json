@@ -1,6 +1,14 @@
 {
   "name": "ortg",
-  "version": "0.5.104",
-  "description": "单文件纲要引擎：SessionStart 注入规则与对账摘要；MCP 服务器由插件根 .mcp.json 声明，审批配置见 README。",
-  "hooks": "./hooks/codex.json"
+  "version": "0.5.105",
+  "description": "单文件纲要引擎：SessionStart 注入规则与对账摘要，MCP 审批配置见 README。",
+  "hooks": "./hooks/codex.json",
+  "mcpServers": {
+    "ortg": {
+      "command": "ortg",
+      "args": ["mcp"],
+      "env": {"ORTG_AGENT": "codex"},
+      "env_vars": ["CODEX_HOME"]
+    }
+  }
 }

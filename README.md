@@ -54,7 +54,7 @@ model_context_window = 1000000
 tool_output_token_limit = 500000
 ```
 
-插件自带 MCP 声明。仅在信任本地 ORTG 时，可为插件服务器设置默认工具审批：
+Codex 插件自带 MCP 声明，自动设置 `ORTG_AGENT=codex` 并转交自定义 `CODEX_HOME`。仅在信任本地 ORTG 时，可为插件服务器设置默认工具审批：
 
 ```toml
 [plugins."ortg@ortg".mcp_servers.ortg]

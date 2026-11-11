@@ -82,7 +82,7 @@ default_tools_approval_mode = "approve"
 default_tools_approval_mode = "approve"
 ```
 
-本仓库根的 `.mcp.json` 可由 Codex 插件默认发现；插件审批表只覆盖策略，不定义或注册新服务器。只为实际启用的 ORTG 实例补缺项，保留已有服务器、逐工具审批及其他明确权限策略，不重复注册服务器，不改其他 MCP、全局 `approval_policy = "never"`、已有命名 `offline` 权限配置或 shell 网络限制。`model_context_window`、`tool_output_token_limit` 等顶层字段必须放在任何 TOML 表之前。
+Codex 从 `.codex-plugin/plugin.json` 的 `mcpServers` 启动同名 `ortg`，设置 `ORTG_AGENT=codex` 并用 `env_vars` 转交 `CODEX_HOME`。Claude Code 仍从插件根的 `.mcp.json` 启动，其声明不指定宿主。插件审批表只覆盖策略，不定义或注册新服务器。只为实际启用的 ORTG 实例补缺项，保留已有服务器、逐工具审批及其他明确权限策略，不重复注册服务器，不改其他 MCP、全局 `approval_policy = "never"`、已有命名 `offline` 权限配置或 shell 网络限制。`model_context_window`、`tool_output_token_limit` 等顶层字段必须放在任何 TOML 表之前。
 
 信任 hooks 不等于批准 MCP 工具；默认审批在 `never` 的非交互调用中可能先于工具执行被拒绝。`approve` 仅跳过该服务器工具的普通审批，逐工具设置仍优先，也不绕过独立的宿主检查，见该版本的[工具调用实现](https://github.com/openai/codex/blob/rust-v0.159.3/codex-rs/core/src/mcp_tool_call.rs#L2476)。ORTG 不自动修改用户配置。
 
@@ -169,7 +169,7 @@ Codex 的 `apply_patch`：载荷 `tool_name` 为 `apply_patch`，`tool_input.com
 
 ## Windows（Codex 的 PowerShell）
 
-hook 命令与 `.mcp.json` 都只调用 `ortg`，Windows 原生解释器按 PATH 找到 `ortg.exe`，无需 `commandWindows`。`tool_input.command` 收字符串；宿主给 argv 数组时按单引号拼成一行再解析，其他形态只当没有命令，不丢弃整份载荷。
+hook 命令与插件 MCP 声明都只调用 `ortg`，Windows 原生解释器按 PATH 找到 `ortg.exe`，无需 `commandWindows`。`tool_input.command` 收字符串；宿主给 argv 数组时按单引号拼成一行再解析，其他形态只当没有命令，不丢弃整份载荷。
 
 shell 解析（`shellSegments`/`shellTargets`/`shellWrites`）在 Windows 上兼容 PowerShell：未加引号的反斜杠后接字母、数字或 `._-` 时保留为路径分隔符（`backslashPaths`，仅 windows 开启）；双引号内反斜杠只转义 `"`、`\`、`$` 与反引号（各平台一致，与 bash 相同）；命令开头单独的 `&` 是调用运算符，只有紧跟 `)` 的 `&` 与命令后的 `&` 仍算后台。命令名经 `shellVerb` 去掉 `.exe` 后缀，`Set-Location`/`chdir`、`Push-Location`、`Pop-Location` 按 cd、pushd、popd 处理；`shellScript` 把 `pwsh`/`powershell` 的 `-Command`（或 `-c`）与 `cmd` 的 `/c`、`/k` 之后的内容当内联脚本递归解析，与 `sh -c` 一致。写入：`Set-Content`/`Add-Content`/`Out-File`/`Tee-Object`/`New-Item`/`ni`/`ac` 取 `-Path`/`-LiteralPath`/`-FilePath` 或第一个位置参数（`-Name` 拼到其后，`-ItemType Directory` 不算写文件）；`Remove-Item`/`ri`/`del`/`erase`/`rd`/`Clear-Content`/`clc` 取全部路径且须已存在；`Copy-Item`/`Move-Item`/`Rename-Item` 及别名按源与 `-Destination`/`-NewName`/第二个位置参数。`-Value` 等其他带值参数不当路径，cmd 的 `/X` 开关丢弃。搜索：`Select-String`/`sls` 的路径参数，或管道前一段是 `Get-ChildItem`/`gci`/`dir`/`ls` 时，及 `findstr`（`/s` 递归）都算代码搜索。
 
