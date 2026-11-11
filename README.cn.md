@@ -41,13 +41,24 @@ claude plugin install ortg@ortg
 
 ### Codex
 
-Windows：从开始菜单打开 PowerShell，在 ORTG 仓库根目录运行：
+**Windows：让 Codex 安装。** 在这台电脑的 Codex 本地会话中发送：
+
+> 请从 https://github.com/dignfei/ortg 把 ORTG 安装到这台 Windows 的 Codex。请直接执行安装并验证 ORTG 能启动。
+
+如果已经在 ORTG 仓库里，只需说「把 ORTG 安装到当前 Windows 的 Codex」。Codex 负责复用检出或将仓库克隆到长期保留的用户目录，按需准备 Go 工具链，执行 [Windows 安装脚本](install-windows.ps1)，再验证程序和 MCP。你不需要复制命令到终端；如果 Codex 请求本机操作权限，请按提示确认。安装完成后，完全退出并重新打开 Codex。
+
+<details>
+<summary>手动安装（备用）</summary>
+
+从开始菜单打开 PowerShell，在 ORTG 仓库根目录运行：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
 
-[安装脚本](install-windows.ps1) 会用 Windows 的 Go 构建 Windows 检出，或用对应发行版的 Go 构建 WSL 检出。脚本将程序装到 MSIX 应用数据目录之外的 `%USERPROFILE%\.ortg\bin`，设置用户 PATH，再安装并验证 Codex 插件。请只在可信的检出目录运行；执行策略参数只对本次 PowerShell 进程有效。若已有与当前源码版本一致的 Windows 原生程序，可加上 `-BinaryPath path\to\ortg.exe`。安装完成后，完全退出并重新打开 Codex。
+安装脚本会用 Windows 的 Go 构建 Windows 检出，或用对应发行版的 Go 构建 WSL 检出。脚本将程序装到 MSIX 应用数据目录之外的 `%USERPROFILE%\.ortg\bin`，设置用户 PATH，再安装并验证 Codex 插件。请只在可信的检出目录运行；执行策略参数只对本次 PowerShell 进程有效。若已有与当前源码版本一致的 Windows 原生程序，可加上 `-BinaryPath path\to\ortg.exe`。
+
+</details>
 
 Linux 和 macOS：
 
@@ -93,7 +104,7 @@ default_tools_approval_mode = "approve"
 
 ### 升级
 
-Windows Codex 在更新后的仓库重新运行安装脚本，再完全重启 Codex。其他环境先从更新后的源码重新构建二进制，再更新插件并重启会话。插件缓存是安装时的快照，不会自动跟随工作树。
+Windows 上可以对 Codex 说「请更新本机 Codex 的 ORTG，并验证新版能启动」，然后完全重启 Codex。手动升级时，在更新后的仓库重新运行安装脚本。其他环境先从更新后的源码重新构建二进制，再更新插件并重启会话。插件缓存是安装时的快照，不会自动跟随工作树。
 
 Claude Code 可在提交更新后执行：
 

@@ -41,13 +41,24 @@ claude plugin install ortg@ortg
 
 ### Codex
 
-On Windows, open PowerShell from the Start menu and run the installer from the ORTG checkout:
+**Windows: ask Codex to install it.** Send this in a local Codex chat on the Windows PC:
+
+> Install ORTG from https://github.com/dignfei/ortg into Codex on this Windows PC. Run the installation and verify that ORTG starts.
+
+If you already have the ORTG checkout open, just say “Install ORTG into this Windows Codex.” Codex can reuse the checkout or clone it to a permanent location in your user directory, prepare the Go toolchain if needed, run the [Windows installer](install-windows.ps1), and verify the executable and MCP server. Confirm local permissions if Codex prompts you. Once installation is complete, fully exit and reopen Codex.
+
+<details>
+<summary>Manual installation (fallback)</summary>
+
+Open PowerShell from the Start menu and run the installer from the ORTG checkout:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
 
-[The installer](install-windows.ps1) uses Go on Windows for a Windows checkout, or Go in the corresponding WSL distribution for a WSL checkout. It installs to `%USERPROFILE%\.ortg\bin` outside the MSIX app data directory, sets your user PATH, and installs and verifies the Codex plugin. Run it only from a checkout you trust; the execution policy option applies to this PowerShell process only. To use an existing Windows executable of the same version, append `-BinaryPath path\to\ortg.exe`. Fully exit and reopen Codex after installation.
+The installer uses Go on Windows for a Windows checkout, or Go in the corresponding WSL distribution for a WSL checkout. It installs to `%USERPROFILE%\.ortg\bin` outside the MSIX app data directory, sets your user PATH, and installs and verifies the Codex plugin. Run it only from a checkout you trust; the execution policy option applies to this PowerShell process only. To use an existing Windows executable of the same version, append `-BinaryPath path\to\ortg.exe`.
+
+</details>
 
 On Linux and macOS:
 
@@ -93,7 +104,7 @@ Choose either the plugin server or manual registration. Do not also copy hooks i
 
 ### Upgrade
 
-For Windows Codex, rerun the installer from the updated checkout and fully restart Codex. On other setups, rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
+On Windows, ask Codex to “Update ORTG for this Windows Codex and verify that the new version starts,” then fully restart Codex. For a manual upgrade, rerun the installer from the updated checkout. On other setups, rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
 
 For Claude Code, after committing the changes, run:
 
