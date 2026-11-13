@@ -164,7 +164,7 @@ Common tools:
 | Tool | Purpose |
 | --- | --- |
 | `ortg_overview` | Read outlines, by module when needed |
-| `ortg_status` | Check current state; directory outlines show directory names and counts, while other files show paths |
+| `ortg_status` | Check current state; outlined, observed and ignored directories show only directory names and counts, while other files show paths |
 | `ortg_target` / `ortg_review` | Write and review change plans |
 | `ortg_update` | Submit current outlines for one or more files |
 | `ortg_header` | Set the header, mode, language, and file scope |
@@ -195,6 +195,8 @@ You can also merge keys into the JSON object below the header in `ortg.tsv`, pre
 ```
 
 Precedence is built-in exclusions → `keep_files` → observation → ignores. Within each list, the last matching rule wins; `!` negates a rule. See [file scope](docs/rules.md#文件范围与扫描).
+
+These priorities control scanning and maintenance. Bulk output never expands files inside a directory with an outline or one matched by `observe_dirs` or `ignore_dirs`, even when `keep_files` or a file exception retains those files. `ortg_overview` filters their names and per-file outlines, including forced and module queries; `ortg_status` groups all reported states, including changes, deletions and plans, by directory and count. No directory outline is required for configured observed or ignored directories. Directory-list negations can explicitly remove a directory from that output scope.
 
 Third-party code can use one outline for an entire directory. For example, ask the model to “describe vendored, including its purpose and upgrade process, and assign it to the module that uses it.” Submitting a directory outline automatically adds the directory to `observe_dirs`. Internal files still have local fingerprints, but their names and outlines are no longer sent individually. Existing directory outlines behave the same way without manual configuration. Directory outlines take precedence over internal files, and `keep_files` cannot restore individual delivery. `ortg_status` groups internal changes and deletions under the nearest directory outline, showing directory names and counts. See [directory outlines](docs/rules.md#目录纲要). Nested Git repositories are scanned separately and combined, as described in the file scope section.
 

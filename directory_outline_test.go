@@ -183,3 +183,81 @@ func TestFolderOutlineAtomic(t *testing.T) {
 		t.Fatalf("root-owned changes must remain grouped: %s, %v", status, err)
 	}
 }
+
+func TestDirectoryLists(t *testing.T) {
+	for _, role := range []string{"observe", "ignore"} {
+		for _, mode := range []string{"task", "build", ""} {
+			t.Run(role+"/"+mode, func(t *testing.T) {
+				useTestMCPSession(t)
+				dir := "docs/development"
+				root := updateRepo(t, "host.go", dir+"/hidden_changed.go", dir+"/hidden_deleted.go", dir+"/guide.md", "docs/development-extra/public.go")
+				for i := range 96 {
+					writeFile(t, filepath.Join(root, dir, fmt.Sprintf("hidden_inventory_%03d.go", i)), "package sample")
+				}
+				if _, err := scanWithHeader(); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := Target(dir+"/hidden_planned.go", updateLine("hidden_planned.go", "planned"), false, ""); err != nil {
+					t.Fatal(err)
+				}
+				var ignored, observed []string
+				if role == "observe" {
+					observed = []string{dir}
+				} else {
+					ignored = []string{dir}
+				}
+				keep := []string{dir + "/hidden_changed.go", dir + "/hidden_deleted.go", dir + "/hidden_new.go", dir + "/guide.md"}
+				if _, err := Header("", ignored, nil, keep, observed, nil, nil, mode); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(root, dir, "hidden_changed.go"), "changed")
+				writeFile(t, filepath.Join(root, dir, "hidden_new.go"), "new")
+				if err := os.Remove(filepath.Join(root, dir, "hidden_deleted.go")); err != nil {
+					t.Fatal(err)
+				}
+				call := func(name string, args map[string]any) map[string]any {
+					return map[string]any{"method": "tools/call", "params": map[string]any{"name": name, "arguments": args}}
+				}
+				requests := []map[string]any{call("ortg_status", map[string]any{})}
+				for _, args := range []map[string]any{{}, {"force": true}, {"module": "*", "force": true}, {"module": "ST", "force": true}, {"module": "-", "force": true}} {
+					requests = append(requests, call("ortg_overview", args))
+				}
+				for i, reply := range nativeMCP(t, root, requests...) {
+					text := reply.Result.Content[0].Text
+					if reply.Result.IsError || strings.Contains(text, "hidden_") || strings.Contains(text, "guide.md") {
+						t.Fatalf("request %d expanded a protected directory: %s", i, text)
+					}
+					if i == 0 && (!strings.Contains(text, dir+"/ (") || len(text) > 4096) {
+						t.Fatalf("status must summarize the directory with bounded output: %s", text)
+					}
+					if i == 3 && !strings.Contains(text, "public.go") {
+						t.Fatal("directory rules must respect path component boundaries")
+					}
+				}
+				if text, err := Status(); err != nil || strings.Contains(text, "hidden_") || strings.Contains(text, "guide.md") {
+					t.Fatalf("CLI status expanded a protected directory: %s, %v", text, err)
+				}
+				x := mustOpen(t, root)
+				if row, ok := x.Row(dir + "/hidden_changed.go"); !ok || row.Outline == "" || x.Excluded(row.Path, reconcileOpts) || x.Observed(row.Path, reconcileOpts) {
+					t.Fatalf("keep_files must preserve scanning and maintenance while hiding bulk listings: %+v", row)
+				}
+				// File exceptions cannot restore bulk directory inventories.
+				if _, err := Header("", nil, []string{"!" + dir + "/**"}, nil, nil, []string{"!" + dir + "/**"}, nil); err != nil {
+					t.Fatal(err)
+				}
+				text := nativeMCP(t, root, call("ortg_overview", map[string]any{"module": "*", "force": true}))[0].Result.Content[0].Text
+				if strings.Contains(text, "hidden_") || strings.Contains(text, "guide.md") {
+					t.Fatalf("file exceptions reopened a directory inventory: %s", text)
+				}
+				// A directory-list negation explicitly removes that output scope.
+				if _, err := Header("", []string{dir, "!" + dir}, nil, nil, []string{dir, "!" + dir}, nil, nil); err != nil {
+					t.Fatal(err)
+				}
+				text = nativeMCP(t, root, call("ortg_overview", map[string]any{"module": "*", "force": true}))[0].Result.Content[0].Text
+				if !strings.Contains(text, "hidden_changed.go") {
+					t.Fatalf("directory-list negations must remain effective: %s", text)
+				}
+			})
+		}
+	}
+}

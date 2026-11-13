@@ -118,11 +118,13 @@ type summary struct {
 func (s *summary) add(x *base.Index, f base.Fact) state {
 	row, _ := x.Row(f.Path)
 	if !isDirRow(row.Outline) {
-		if folder, ok := folderOwner(x, f.Path); ok {
+		if folder := inventoryFolder(x, f.Path); folder != "" {
 			if s.folders == nil {
 				s.folders = map[string]string{}
 			}
-			s.folders[f.Path] = folder.Path
+			s.folders[f.Path] = folder
+		}
+		if _, covered := folderOwner(x, f.Path); covered {
 			f.Observed = true
 		}
 	}
@@ -225,6 +227,23 @@ func (s summary) needsDecision() bool {
 	return len(s.byState[stSkeleton])+len(s.byState[stStale])+len(s.byState[stPending])+len(s.byState[stPlanned]) > 0
 }
 
+func groupedPaths(paths []string, folders map[string]string) []string {
+	var result []string
+	counts := map[string]int{}
+	for _, p := range paths {
+		if folder := folders[p]; folder != "" {
+			counts[folder]++
+		} else {
+			result = append(result, p)
+		}
+	}
+	for folder, count := range counts {
+		result = append(result, fmt.Sprintf("%s/ (%d)", folder, count))
+	}
+	sort.Strings(result)
+	return result
+}
+
 func (s summary) report(language ...string) string {
 	lang := ""
 	if len(language) > 0 {
@@ -240,19 +259,7 @@ func (s summary) report(language ...string) string {
 		if len(list) == 0 {
 			continue
 		}
-		var paths []string
-		folders := map[string]int{}
-		for _, p := range list {
-			if folder := s.folders[p]; folder != "" {
-				folders[folder]++
-			} else {
-				paths = append(paths, p)
-			}
-		}
-		for folder, count := range folders {
-			paths = append(paths, fmt.Sprintf("%s/ (%d)", folder, count))
-		}
-		sort.Strings(paths)
+		paths := groupedPaths(list, s.folders)
 		label := stateNames[st]
 		switch st {
 		case stSkeleton:
@@ -332,7 +339,9 @@ func taskDependencyHints(x *base.Index, c *sentCache, roots []base.Row, s summar
 	}
 	for _, st := range []state{stSkeleton, stStale} {
 		for _, p := range s.byState[st] {
-			pending[p] = st
+			if inventoryFolder(x, p) == "" {
+				pending[p] = st
+			}
 		}
 	}
 	owners := map[string][]string{}
@@ -341,7 +350,7 @@ func taskDependencyHints(x *base.Index, c *sentCache, roots []base.Row, s summar
 		return "uses-pending:" + owner + "\x00" + dep + "\x00" + stateNames[pending[dep]]
 	}
 	for _, r := range x.Rows() {
-		if r.Outline == "" || c.rows[r.Path] != rowPrint(r) || r.Ignored || r.Deleted || !r.Exists || x.Excluded(r.Path, reconcileOpts) || isObserved(x, r.Path) {
+		if r.Outline == "" || c.rows[r.Path] != rowPrint(r) || r.Ignored || r.Deleted || !r.Exists || x.Excluded(r.Path, reconcileOpts) || isObserved(x, r.Path) || inventoryFolder(x, r.Path) != "" {
 			continue
 		}
 		for _, dep := range x.UsesItems(r.Outline) {
@@ -425,7 +434,7 @@ func policyCandidates(x *base.Index) string {
 	var rows []base.Row
 	for _, r := range x.Rows() {
 		if !r.Ignored && !r.Deleted && r.Exists && !isDirRow(r.Outline) &&
-			!x.Excluded(r.Path, reconcileOpts) && !isObserved(x, r.Path) && policyDocumentPath(r.Path) {
+			!x.Excluded(r.Path, reconcileOpts) && !isObserved(x, r.Path) && inventoryFolder(x, r.Path) == "" && policyDocumentPath(r.Path) {
 			rows = append(rows, r)
 		}
 	}
@@ -603,7 +612,7 @@ func openOrBootstrap(root string) (*base.Index, string, error) {
 func renderOpts(x *base.Index, module string) base.RenderOptions {
 	return base.RenderOptions{
 		Include: func(r base.Row) bool {
-			return !r.Ignored && (isDirRow(r.Outline) || !isObserved(x, r.Path)) &&
+			return !r.Ignored && (isDirRow(r.Outline) || !isObserved(x, r.Path) && inventoryFolder(x, r.Path) == "") &&
 				(module == "" || module == "*" || strings.EqualFold(moduleKey(r), module))
 		},
 		DirTitle: x.Config().Dirs,
@@ -636,6 +645,35 @@ func folderOwner(x *base.Index, rel string) (base.Row, bool) {
 func isObserved(x *base.Index, rel string) bool {
 	_, covered := folderOwner(x, rel)
 	return covered || x.Observed(rel, reconcileOpts)
+}
+
+// inventoryFolder limits bulk delivery, independently of keep_files and file
+// exceptions. Directory-list negations still remove their matching scope.
+func inventoryFolder(x *base.Index, rel string) string {
+	owner := ""
+	if folder, ok := folderOwner(x, rel); ok {
+		owner = folder.Path
+	}
+	cfg := x.Config()
+	for _, rules := range [][]string{cfg.ObserveDirs, cfg.IgnoreDirs} {
+		matched := ""
+		for _, rule := range rules {
+			neg := strings.HasPrefix(rule, "!")
+			dir := strings.Trim(strings.TrimSpace(strings.TrimPrefix(rule, "!")), "/")
+			if dir == "" || rel != dir && !strings.HasPrefix(rel, dir+"/") {
+				continue
+			}
+			if neg {
+				matched = ""
+			} else {
+				matched = dir
+			}
+		}
+		if len(matched) > len(owner) {
+			owner = matched
+		}
+	}
+	return owner
 }
 
 // reconcileAndApply runs one full reconciliation inside a batch.
@@ -5700,7 +5738,7 @@ func updateOutlines(entries [][2]string) (string, error) {
 				return fmt.Errorf("%s 是观察档(observe_dirs/observe_files)：只记指纹、不写纲要，写了也不会渲染进整份纲要。确实要为它建立认知，把它加进 keep_files", rel)
 			}
 			if !dir && !isDocFile(rel) && len(missingDocs) > 0 {
-				return fmt.Errorf(headerDocsPendingNote, docList(missingDocs))
+				return fmt.Errorf(headerDocsPendingNote, docList(x, missingDocs))
 			}
 			warn, err := checkOrError(x, rel, line)
 			if err != nil {
@@ -5816,7 +5854,7 @@ func updateOutlines(entries [][2]string) (string, error) {
 		msg += "\n" + initDocsCompleteNote
 	}
 	if len(distill) > 0 {
-		msg += "\n" + fmt.Sprintf(distillNote, docList(distill))
+		msg += "\n" + fmt.Sprintf(distillNote, docList(x, distill))
 	}
 	for _, rel := range paths {
 		if note, _ := removedTestedNote(x, rel); note != "" {
@@ -6073,11 +6111,19 @@ func docs(x *base.Index) (all, missing []string) {
 }
 
 // docList names documents, at most docLimit of them with the total after.
-func docList(d []string) string {
+func docList(x *base.Index, d []string) string {
+	total := len(d)
+	folders := map[string]string{}
+	for _, p := range d {
+		folders[p] = inventoryFolder(x, p)
+	}
+	d = groupedPaths(d, folders)
+	readme := func(p string) bool { return strings.HasPrefix(strings.ToLower(path.Base(p)), "readme") }
+	sort.SliceStable(d, func(i, j int) bool { return readme(d[i]) && !readme(d[j]) })
 	if len(d) <= docLimit {
 		return strings.Join(d, "、")
 	}
-	return strings.Join(d[:docLimit], "、") + fmt.Sprintf(" 等 %d 个", len(d))
+	return strings.Join(d[:docLimit], "、") + fmt.Sprintf(" 等 %d 个", total)
 }
 
 // headerFirstText is the guidance for a table whose header is unwritten, by
@@ -6090,7 +6136,7 @@ func headerFirstText(x *base.Index) string {
 	all, missing := docs(x)
 	switch {
 	case len(missing) > 0:
-		return fmt.Sprintf(headerFirstNote, docList(missing), docQuota)
+		return fmt.Sprintf(headerFirstNote, docList(x, missing), docQuota)
 	case len(all) > 0:
 		return headerFromDocsNote
 	}
@@ -6989,7 +7035,7 @@ func headerConfig(header string, ignoreDirs, ignoreFiles, keepFiles, observeDirs
 			msg += "\n" + taskModeNote
 		} else if header != "" && !headerUnwritten(x.Header()) {
 			if _, missing := docs(x); len(missing) > 0 {
-				msg += "\n" + fmt.Sprintf(headerDocsPendingNote, docList(missing))
+				msg += "\n" + fmt.Sprintf(headerDocsPendingNote, docList(x, missing))
 			}
 		}
 	}
