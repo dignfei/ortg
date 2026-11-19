@@ -81,14 +81,25 @@ func Rel(root, abs string) (string, bool) {
 	return a[len(prefix):], true
 }
 
-// ExcludeLocal appends missing patterns to .git/info/exclude when root has a
-// .git directory.
+// ExcludeLocal appends missing patterns to the local exclude file for a Git
+// checkout or linked worktree rooted at root.
 func ExcludeLocal(root string, patterns []string) error {
 	gitDir := filepath.Join(root, ".git")
-	if st, err := os.Stat(gitDir); err != nil || !st.IsDir() {
+	st, err := os.Stat(gitDir)
+	if err != nil {
 		return nil
 	}
 	p := filepath.Join(gitDir, "info", "exclude")
+	if !st.IsDir() {
+		out, err := exec.Command("git", "-C", root, "rev-parse", "--git-path", "info/exclude").Output()
+		if err != nil {
+			return err
+		}
+		p = strings.TrimRight(string(out), "\r\n")
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+	}
 	existing, _ := os.ReadFile(p)
 	have := map[string]bool{}
 	for _, l := range strings.Split(string(existing), "\n") {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"os/exec"
 	"path"
@@ -1669,6 +1670,71 @@ func TestSessionUpgradesOldTable(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(p + ".old"); string(b) != old {
 		t.Fatal("the old table must survive the first save in .old")
+	}
+}
+
+func TestObservationFingerprintsMoveFromLegacyTSV(t *testing.T) {
+	root := updateRepo(t, "watch.go", "known.go", "bare.go")
+	useTestMCPSession(t)
+	git, gitErr := exec.LookPath("git")
+	if gitErr == nil {
+		cmd := exec.Command(git, "-C", root, "init", "-q")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v\n%s", err, out)
+		}
+	}
+	now := base.Now().Format(time.RFC3339)
+	before := crc32.ChecksumIEEE([]byte("previously confirmed\n"))
+	known := updateLine("known.go", "retained knowledge")
+	old := "#ORTG-TSV: 2\n" + testHeader + "\n\n" +
+		"{\"observe_files\":[\"watch.go\",\"known.go\"]}\n\n" + base.ColumnHeader() + "\n" +
+		fmt.Sprintf("bare.go\t00000001\t0\t0\t%s\t\t\t\t\t\t0\n", now) +
+		fmt.Sprintf("known.go\t%08x\t0\t0\t%s\tST\t%s\t%s\t\t\t0\n", crc32.ChecksumIEEE([]byte("content")), now, known, now) +
+		fmt.Sprintf("watch.go\t%08x\t0\t0\t%s\t\t\t\t\t\t0\n", before, now)
+	main := filepath.Join(root, base.TableName)
+	side := filepath.Join(root, base.FingerprintTableName)
+	writeFile(t, main, old)
+
+	status := func() string {
+		t.Helper()
+		reply := nativeMCP(t, root, map[string]any{"method": "tools/call", "params": map[string]any{"name": "ortg_status", "arguments": map[string]any{}}})[0]
+		if reply.Result.IsError {
+			t.Fatalf("status failed: %+v", reply)
+		}
+		return reply.Result.Content[0].Text
+	}
+	if report := status(); !strings.Contains(report, "观察变动 1: watch.go") || !strings.Contains(report, "无纲要 1: bare.go") {
+		t.Fatalf("migration lost a pending observation or the bare inventory: %s", report)
+	}
+	current, err := os.ReadFile(main)
+	if err != nil || strings.Contains(string(current), "\nwatch.go\t") || !strings.Contains(string(current), known) ||
+		!strings.HasPrefix(string(current), "#ORTG-TSV: 2\n") {
+		t.Fatalf("only the pure observation should leave the unchanged main format: %v\n%s", err, current)
+	}
+	if backup, err := os.ReadFile(main + ".bak"); err != nil || string(backup) != old {
+		t.Fatalf("migration must retain the previous complete table as a backup: %v", err)
+	}
+	if data, err := os.ReadFile(side); err != nil || !strings.Contains(string(data), "path\tcrc32\tmtime\n") ||
+		!strings.Contains(string(data), fmt.Sprintf("\nwatch.go\t%08x\t%s\n", before, now)) {
+		t.Fatalf("the side table must retain the old TSV baseline: %v\n%s", err, data)
+	}
+	if gitErr == nil {
+		if out, err := exec.Command(git, "-C", root, "check-ignore", base.FingerprintTableName, base.FingerprintTableName+".tmp123").CombinedOutput(); err != nil ||
+			strings.Count(string(out), base.FingerprintTableName) != 2 {
+			t.Fatalf("the side table and its temp files must be excluded from Git: %v\n%s", err, out)
+		}
+	}
+	if report := status(); !strings.Contains(report, "观察变动 1: watch.go") {
+		t.Fatalf("a new process lost the observation after the migration: %s", report)
+	}
+	if _, err := Align("paths", []string{"watch.go"}); err != nil {
+		t.Fatal(err)
+	}
+	if report := status(); strings.Contains(report, "观察变动 1: watch.go") {
+		t.Fatalf("explicit alignment must clear the observed change: %s", report)
+	}
+	if after, err := os.ReadFile(main); err != nil || string(after) != string(current) {
+		t.Fatalf("confirming an observation must leave the tracked TSV untouched: %v", err)
 	}
 }
 

@@ -69,7 +69,8 @@ func TestTableSaveGroupsRows(t *testing.T) {
 		tb.rows[r.Path] = r
 	}
 
-	head, _, _ := strings.Cut(string(tb.marshal()), ColumnHeader()+"\n")
+	main, _ := tb.marshal()
+	head, _, _ := strings.Cut(string(main), ColumnHeader()+"\n")
 	head += ColumnHeader() + "\n"
 	var legacy strings.Builder
 	legacy.WriteString(head)
@@ -97,7 +98,9 @@ func TestTableSaveGroupsRows(t *testing.T) {
 	want := head + strings.Join([]string{
 		group("h-delete.go", "i-plan.go", "observe/keep.go", "z-main.go"),
 		group("d-folder", "g-dir-plan"),
-		group("a-observed.go", "b-observed.go", "c-excluded.go", "d-folder/keep.go", "e-bare.go", "f-ignored.go"),
+		group("e-bare.go"),
+		group("b-observed.go", "d-folder/keep.go"),
+		group("c-excluded.go", "f-ignored.go"),
 	}, "\n")
 	if got, err := os.ReadFile(p); err != nil || string(got) != want {
 		t.Fatalf("unexpected grouped table: %v\n%s\nwant:\n%s", err, got, want)
@@ -107,6 +110,67 @@ func TestTableSaveGroupsRows(t *testing.T) {
 	}
 	if reopened, err := openTable(p); err != nil || len(reopened.rows) != len(tb.rows) {
 		t.Fatalf("grouped table must remain readable: %v", err)
+	}
+	snapshots, err := readFingerprints(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := snapshots.forTable([]byte(want)); got == nil || len(got.Rows) != 1 ||
+		got.Rows[0].Path != "a-observed.go" || got.Rows[0].CRC != 1 ||
+		got.Rows[0].Mtime != tb.rows["a-observed.go"].Mtime.Unix() {
+		t.Fatalf("the pure observation and its old baseline must move to the side table: %+v", got)
+	}
+}
+
+func TestTableFingerprintSnapshotsAcrossSave(t *testing.T) {
+	p := filepath.Join(t.TempDir(), TableName)
+	tb := newTable(p, testHeader)
+	tb.cfg.set("observe_files", []string{"watch.go"})
+	if err := tb.upsert(&record{Path: "watch.go", CRC: 1, Mtime: Now()}); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb.header += "\n#changed"
+	tb.rows["watch.go"].CRC = 2
+	next, rows := tb.marshal()
+	if err := publishFingerprints(p, old, next, rows); err != nil {
+		t.Fatal(err)
+	}
+	// The side table already reached disk, but the main-table rename has not.
+	before, err := openTable(p)
+	if err != nil || before.rows["watch.go"] == nil || before.rows["watch.go"].CRC != 1 {
+		t.Fatalf("staging a new side table must leave the previous baseline visible: %v", err)
+	}
+	if err := AtomicWrite(p, next); err != nil {
+		t.Fatal(err)
+	}
+	after, err := openTable(p)
+	if err != nil || after.rows["watch.go"] == nil || after.rows["watch.go"].CRC != 2 {
+		t.Fatalf("the committed TSV must select the staged baseline: %v", err)
+	}
+	peer, err := openTable(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := after.batch(func() error {
+		after.rows["watch.go"].CRC = 3
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if main, err := os.ReadFile(p); err != nil || string(main) != string(next) {
+		t.Fatalf("an observation-only write must leave the main TSV unchanged: %v", err)
+	}
+	if err := peer.batch(func() error {
+		if r := peer.rows["watch.go"]; r == nil || r.CRC != 3 {
+			t.Fatalf("a new writer must see the concurrent side-only confirmation: %+v", r)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

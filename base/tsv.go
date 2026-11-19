@@ -100,8 +100,6 @@ type table struct {
 	header  string
 	cfg     config
 	rows    map[string]*record
-	size    int64
-	mtime   time.Time
 	inBatch bool
 }
 
@@ -110,14 +108,10 @@ func newTable(path, header string) *table {
 }
 
 func openTable(path string) (*table, error) {
-	st, err := os.Stat(path)
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNoTable
 	}
-	if err != nil {
-		return nil, err
-	}
-	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +119,17 @@ func openTable(path string) (*table, error) {
 	if err := t.parse(data); err != nil {
 		return nil, err
 	}
-	t.size, t.mtime = st.Size(), st.ModTime()
+	snapshots, err := readFingerprints(path)
+	if err != nil {
+		return nil, err
+	}
+	if snap := snapshots.forTable(data); snap != nil {
+		for _, f := range snap.Rows {
+			if t.rows[f.Path] == nil {
+				t.rows[f.Path] = &record{Path: f.Path, CRC: f.CRC, Mtime: time.Unix(f.Mtime, 0).UTC()}
+			}
+		}
+	}
 	return t, nil
 }
 
@@ -247,7 +251,8 @@ func validateCells(r *record) error {
 	return nil
 }
 
-func (t *table) marshal() []byte {
+func (t *table) marshal() ([]byte, []observedFingerprint) {
+	groups, fingerprints := t.storageRows()
 	var b bytes.Buffer
 	b.WriteString(tsvVersionLine + "\n")
 	if t.header != "" {
@@ -262,7 +267,7 @@ func (t *table) marshal() []byte {
 	b.WriteString("\n\n")
 	b.WriteString(strings.Join(columns, "\t") + "\n")
 	wroteRows := false
-	for _, group := range t.storageRows() {
+	for _, group := range groups {
 		if len(group) == 0 {
 			continue
 		}
@@ -274,7 +279,7 @@ func (t *table) marshal() []byte {
 		}
 		wroteRows = true
 	}
-	return b.Bytes()
+	return b.Bytes(), fingerprints
 }
 
 // save writes only when the content changed, keeping the previous bytes in
@@ -283,39 +288,31 @@ func (t *table) save() error {
 	if t.path == "" {
 		return nil
 	}
-	data := t.marshal()
-	if old, err := os.ReadFile(t.path); err == nil {
-		if bytes.Equal(old, data) {
-			return nil
-		}
+	data, fingerprints := t.marshal()
+	old, err := os.ReadFile(t.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := publishFingerprints(t.path, old, data, fingerprints); err != nil {
+		return err
+	}
+	if bytes.Equal(old, data) {
+		return nil
+	}
+	if err == nil {
 		_ = os.WriteFile(t.path+".bak", old, 0o644)
 	}
-	if err := AtomicWrite(t.path, data); err != nil {
-		return err
-	}
-	if st, err := os.Stat(t.path); err == nil {
-		t.size, t.mtime = st.Size(), st.ModTime()
-	}
-	return nil
+	return AtomicWrite(t.path, data)
 }
 
-// reloadIfChanged re-reads the file when another process replaced it.
-func (t *table) reloadIfChanged() error {
-	if t.path == "" {
-		return nil
-	}
-	st, err := os.Stat(t.path)
-	if err != nil {
-		return err
-	}
-	if st.Size() == t.size && st.ModTime().Equal(t.mtime) {
-		return nil
-	}
+// Reload both tables under the main lock: a confirmation can change only the
+// side table, leaving the main file's stamp and contents untouched.
+func (t *table) reload() error {
 	nt, err := openTable(t.path)
 	if err != nil {
 		return err
 	}
-	t.header, t.cfg, t.rows, t.size, t.mtime = nt.header, nt.cfg, nt.rows, nt.size, nt.mtime
+	*t = *nt
 	return nil
 }
 
@@ -349,7 +346,7 @@ func (t *table) list() []*record {
 	return out
 }
 
-// batch locks the file, reloads if changed, runs fn, then saves once.
+// batch locks both tables, reloads them, runs fn, then saves once.
 func (t *table) batch(fn func() error) error {
 	if t.path != "" {
 		unlock, err := lock(t.path)
@@ -357,7 +354,7 @@ func (t *table) batch(fn func() error) error {
 			return err
 		}
 		defer unlock()
-		if err := t.reloadIfChanged(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := t.reload(); err != nil && !errors.Is(err, ErrNoTable) {
 			return err
 		}
 	}
@@ -366,8 +363,7 @@ func (t *table) batch(fn func() error) error {
 	t.inBatch = false
 	if err != nil {
 		if t.path != "" {
-			t.size = -1
-			_ = t.reloadIfChanged()
+			_ = t.reload()
 		}
 		return err
 	}

@@ -111,6 +111,9 @@ type ImportOptions struct {
 
 var zeroTime time.Time
 
+// FingerprintTableName is the local TSV for fingerprint-only observations.
+const FingerprintTableName = ".ortg.tsv.crc32.bin"
+
 func tablePath(root string) string { return filepath.Join(root, TableName) }
 
 // Open loads the table at root; ErrNoTable when absent.
@@ -771,26 +774,35 @@ func (t *table) config() Config {
 		ObserveFiles: t.cfg.strings("observe_files"), Dirs: t.cfg.stringMap("dirs")}
 }
 
-// storageRows keeps useful file outlines and plans together at the top of the
-// TSV. An observed file can still carry an outline from before its role changed.
-func (t *table) storageRows() [3][]*record {
-	var files, folders, inventory []*record
+// storageRows keeps observation-only baselines out of the TSV without hiding
+// any retained outlines, plans, or confirmation of deleted files.
+func (t *table) storageRows() ([][]*record, []observedFingerprint) {
+	var files, folders, skeletons, observed, excluded []*record
+	var fingerprints []observedFingerprint
 	cfg := t.config()
 	for _, r := range t.list() {
+		role := roleOf(r.Path, ReconcileOptions{}, cfg)
+		bare := r.Outline == "" && r.Target == "" && !r.TargetDelete
 		switch {
 		case r.Ignored:
-			inventory = append(inventory, r)
+			excluded = append(excluded, r)
 		case IsDirectoryOutline(r.Outline) || IsDirectoryOutline(r.Target):
 			folders = append(folders, r)
-		case r.Outline == "" && r.Target == "" && !r.TargetDelete,
-			roleOf(r.Path, ReconcileOptions{}, cfg) != roleIndex,
-			t.folderOwner(r.Path) != nil:
-			inventory = append(inventory, r)
+		case role == roleExcluded:
+			excluded = append(excluded, r)
+		case role == roleObserve || t.folderOwner(r.Path) != nil:
+			if bare && !r.Deleted && r.Module == "" && r.TargetTime.IsZero() {
+				fingerprints = append(fingerprints, observedFingerprint{Path: r.Path, CRC: r.CRC, Mtime: r.Mtime.Unix()})
+			} else {
+				observed = append(observed, r)
+			}
+		case bare:
+			skeletons = append(skeletons, r)
 		default:
 			files = append(files, r)
 		}
 	}
-	return [3][]*record{files, folders, inventory}
+	return [][]*record{files, folders, skeletons, observed, excluded}, fingerprints
 }
 
 func (x *Index) SetConfig(c Config) error {
