@@ -59,7 +59,11 @@ func TestEntryFamilyDelivery(t *testing.T) {
 			t.Fatal("ordinary channel inlined long rules", stage)
 		}
 	}
-	checkText("rules page set", collectRules(t, resumeRulesMCP(t, root)))
+	rules := collectRules(t, resumeRulesMCP(t, root))
+	checkText("rules page set", rules)
+	if !strings.Contains(rules, outlineContentRule) || !strings.Contains(headerTemplate, "\n#"+outlineContentRule+"\n") {
+		t.Fatal("outline content rule must appear in the rules and new outline header")
+	}
 	replies := nativeMCP(t, root,
 		map[string]any{"method": "tools/call", "params": map[string]any{"name": "ortg_overview", "arguments": map[string]any{}}},
 		map[string]any{"method": "tools/call", "params": map[string]any{"name": "ortg_gate", "arguments": map[string]any{"tool": "Edit", "path": filepath.Join(root, "a.go"), "dir": root}}},

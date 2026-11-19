@@ -170,7 +170,9 @@ Common tools:
 | `ortg_header` | Set the header, mode, language, and file scope |
 | `ortg_align` | Confirm fingerprints after manual review without changing outline text |
 
-A file summary has the form `filename[tags]: Role:responsibility | Uses:dependencies | API:public contracts | Constraints:constraints`. Full arguments, batch operations, rule pagination, and final review protocols are documented in the [rules reference](docs/rules.md).
+A file summary has the form `filename[tags]: Role:responsibility | Uses:dependencies | API:public contracts | Constraints:constraints`. Include only the responsibilities, dependencies, public interfaces, and cross-file constraints that other tasks need. Explain file-local implementation decisions and branch conditions in comments near the relevant code, where maintainers will see them when editing the file.
+
+Full arguments, batch operations, rule pagination, and final review protocols are documented in the [rules reference](docs/rules.md).
 
 ORTG reminds you about observed test failures and unfinished checks. Aligned outlines, a successful process exit, or a review declaration do not replace actual validation. See [validation rules](docs/rules.md#失败验证记录与空字段验收0535) for evidence requirements and limits.
 

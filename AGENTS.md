@@ -21,6 +21,10 @@
 - `migrate/`：把旧版表与纲要文档转成当前格式；核心包不 import 它。
 - Claude Code 与 Codex 的宿主差异全部收敛在 `base/hookio.go`。
 
+## 编码规范
+
+文件纲要只保留其他任务需要知道的职责、跨文件依赖、对外接口和跨文件约束。只对本文件有用的实现原因和分支判断写在对应代码附近的注释里。修改文件时直接读取源码。
+
 ## 必须同步改的地方
 
 - 版本号只写在 `.codex-plugin/plugin.json` 一处：二进制构建时经 `go:embed` 读取；Claude Code 以 git 提交哈希作插件版本，它的两份清单不写 `version`（`manifest_test.go` 校验）。
