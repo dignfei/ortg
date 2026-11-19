@@ -1,6 +1,6 @@
 {
   "name": "ortg",
-  "version": "0.5.108",
+  "version": "0.5.109",
   "description": "单文件纲要引擎：SessionStart 注入规则与对账摘要，MCP 审批配置见 README。",
   "hooks": "./hooks/codex.json",
   "mcpServers": {

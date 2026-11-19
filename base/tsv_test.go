@@ -39,7 +39,74 @@ func TestTableRoundTrip(t *testing.T) {
 		t.Fatal("save is not byte-stable")
 	}
 	if !strings.HasPrefix(string(first), tsvVersionLine+"\n") || strings.Index(string(first), "a.go\t") > strings.Index(string(first), "b/x.go\t") {
-		t.Fatal("rows must be sorted by path after the version line")
+		t.Fatal("file outlines and plans must be sorted by path within their group")
+	}
+}
+
+func TestTableSaveGroupsRows(t *testing.T) {
+	p := filepath.Join(t.TempDir(), TableName)
+	tb := newTable(p, testHeader)
+	tb.cfg.set("observe_files", []string{"a-observed.go", "b-observed.go", "observe/**"})
+	tb.cfg.set("ignore_files", []string{"c-excluded.go"})
+	tb.cfg.set("keep_files", []string{"d-folder/keep.go", "observe/keep.go"})
+	line := func(name string) string {
+		return name + "[7 L ST T]: Role:fixture | Uses:- | API:- | Constraints:-"
+	}
+	for _, r := range []*record{
+		{Path: "a-observed.go", CRC: 1, Mtime: Now()},
+		{Path: "b-observed.go", CRC: 2, Outline: line("b-observed.go"), OutlineTime: Now()},
+		{Path: "c-excluded.go", Outline: line("c-excluded.go")},
+		{Path: "d-folder", Outline: line("d-folder/")},
+		{Path: "d-folder/keep.go", Outline: line("keep.go")},
+		{Path: "e-bare.go"},
+		{Path: "f-ignored.go", Ignored: true, Outline: line("f-ignored.go")},
+		{Path: "g-dir-plan", Target: line("g-dir-plan/"), TargetTime: Now()},
+		{Path: "h-delete.go", TargetDelete: true, TargetTime: Now()},
+		{Path: "i-plan.go", Target: line("i-plan.go"), TargetTime: Now()},
+		{Path: "observe/keep.go", Outline: line("keep.go")},
+		{Path: "z-main.go", Outline: line("z-main.go")},
+	} {
+		tb.rows[r.Path] = r
+	}
+
+	head, _, _ := strings.Cut(string(tb.marshal()), ColumnHeader()+"\n")
+	head += ColumnHeader() + "\n"
+	var legacy strings.Builder
+	legacy.WriteString(head)
+	for _, r := range tb.list() {
+		legacy.WriteString(formatRow(r) + "\n")
+	}
+	if err := os.WriteFile(p, []byte(legacy.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old, err := openTable(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.batch(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	group := func(paths ...string) string {
+		var out strings.Builder
+		for _, rel := range paths {
+			out.WriteString(formatRow(tb.rows[rel]) + "\n")
+		}
+		return out.String()
+	}
+	want := head + strings.Join([]string{
+		group("h-delete.go", "i-plan.go", "observe/keep.go", "z-main.go"),
+		group("d-folder", "g-dir-plan"),
+		group("a-observed.go", "b-observed.go", "c-excluded.go", "d-folder/keep.go", "e-bare.go", "f-ignored.go"),
+	}, "\n")
+	if got, err := os.ReadFile(p); err != nil || string(got) != want {
+		t.Fatalf("unexpected grouped table: %v\n%s\nwant:\n%s", err, got, want)
+	}
+	if backup, err := os.ReadFile(p + ".bak"); err != nil || string(backup) != legacy.String() {
+		t.Fatalf("expected original path-sorted table in backup: %v", err)
+	}
+	if reopened, err := openTable(p); err != nil || len(reopened.rows) != len(tb.rows) {
+		t.Fatalf("grouped table must remain readable: %v", err)
 	}
 }
 

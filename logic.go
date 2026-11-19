@@ -117,14 +117,14 @@ type summary struct {
 // add preserves file counts while keeping folder-owned paths out of reports.
 func (s *summary) add(x *base.Index, f base.Fact) state {
 	row, _ := x.Row(f.Path)
-	if !isDirRow(row.Outline) {
+	if !base.IsDirectoryOutline(row.Outline) {
 		if folder := inventoryFolder(x, f.Path); folder != "" {
 			if s.folders == nil {
 				s.folders = map[string]string{}
 			}
 			s.folders[f.Path] = folder
 		}
-		if _, covered := folderOwner(x, f.Path); covered {
+		if _, covered := x.FolderOwner(f.Path); covered {
 			f.Observed = true
 		}
 	}
@@ -433,7 +433,7 @@ func policyCandidates(x *base.Index) string {
 	}
 	var rows []base.Row
 	for _, r := range x.Rows() {
-		if !r.Ignored && !r.Deleted && r.Exists && !isDirRow(r.Outline) &&
+		if !r.Ignored && !r.Deleted && r.Exists && !base.IsDirectoryOutline(r.Outline) &&
 			!x.Excluded(r.Path, reconcileOpts) && !isObserved(x, r.Path) && inventoryFolder(x, r.Path) == "" && policyDocumentPath(r.Path) {
 			rows = append(rows, r)
 		}
@@ -612,7 +612,7 @@ func openOrBootstrap(root string) (*base.Index, string, error) {
 func renderOpts(x *base.Index, module string) base.RenderOptions {
 	return base.RenderOptions{
 		Include: func(r base.Row) bool {
-			return !r.Ignored && (isDirRow(r.Outline) || !isObserved(x, r.Path) && inventoryFolder(x, r.Path) == "") &&
+			return !r.Ignored && (base.IsDirectoryOutline(r.Outline) || !isObserved(x, r.Path) && inventoryFolder(x, r.Path) == "") &&
 				(module == "" || module == "*" || strings.EqualFold(moduleKey(r), module))
 		},
 		DirTitle: x.Config().Dirs,
@@ -620,30 +620,8 @@ func renderOpts(x *base.Index, module string) base.RenderOptions {
 	}
 }
 
-// isDirRow reports a folder outline: an ordinary table row whose outline names
-// a directory ("vendored/[标签]: ..."), written for a directory kept out of
-// per-file outlines (third-party code) and tagged with the module that uses
-// it, so it travels with that module like any file.
-func isDirRow(outline string) bool {
-	i := strings.IndexByte(outline, '[')
-	return i > 0 && outline[i-1] == '/'
-}
-
-// folderOwner is independent of observe/keep configuration, including deletions.
-func folderOwner(x *base.Index, rel string) (base.Row, bool) {
-	for d := path.Dir(rel); d != rel; d = path.Dir(d) {
-		if row, ok := x.Row(d); ok && isDirRow(row.Outline) {
-			return row, true
-		}
-		if d == "." || d == "/" {
-			break
-		}
-	}
-	return base.Row{}, false
-}
-
 func isObserved(x *base.Index, rel string) bool {
-	_, covered := folderOwner(x, rel)
+	_, covered := x.FolderOwner(rel)
 	return covered || x.Observed(rel, reconcileOpts)
 }
 
@@ -651,7 +629,7 @@ func isObserved(x *base.Index, rel string) bool {
 // exceptions. Directory-list negations still remove their matching scope.
 func inventoryFolder(x *base.Index, rel string) string {
 	owner := ""
-	if folder, ok := folderOwner(x, rel); ok {
+	if folder, ok := x.FolderOwner(rel); ok {
 		owner = folder.Path
 	}
 	cfg := x.Config()
@@ -5672,7 +5650,7 @@ func updateOutlines(entries [][2]string) (string, error) {
 		var missingDocs []string
 		if !unwritten && mode != "task" {
 			for _, entry := range entries {
-				if !isDirRow(entry[1]) && !isDocFile(entry[0]) {
+				if !base.IsDirectoryOutline(entry[1]) && !isDocFile(entry[0]) {
 					if mode == "build" || !hasSourceOutline(x) {
 						_, missingDocs = docs(x)
 					}
@@ -5695,7 +5673,7 @@ func updateOutlines(entries [][2]string) (string, error) {
 		}
 		batchFolders := map[string]bool{}
 		for _, entry := range entries {
-			if isDirRow(entry[1]) {
+			if base.IsDirectoryOutline(entry[1]) {
 				batchFolders[entry[0]] = true
 			}
 		}
@@ -5709,12 +5687,12 @@ func updateOutlines(entries [][2]string) (string, error) {
 			if f, _ := x.Inspect(rel); !f.Exists {
 				return fmt.Errorf("磁盘上不存在 %s，无法提交纲要", rel)
 			}
-			dir := isDirRow(line)
+			dir := base.IsDirectoryOutline(line)
 			if st, err := os.Stat(filepath.Join(x.Root(), filepath.FromSlash(rel))); err == nil && st.IsDir() != dir {
 				return fmt.Errorf(dirRowMismatch, rel)
 			}
 			if !dir {
-				folder, covered := folderOwner(x, rel)
+				folder, covered := x.FolderOwner(rel)
 				for d := path.Dir(rel); !covered && d != rel; d = path.Dir(d) {
 					if batchFolders[d] {
 						folder.Path, covered = d, true
@@ -5784,7 +5762,7 @@ func updateOutlines(entries [][2]string) (string, error) {
 		cfg := x.Config()
 		configChanged := false
 		for _, entry := range entries {
-			if isDirRow(entry[1]) && !slices.Contains(cfg.ObserveDirs, entry[0]) {
+			if base.IsDirectoryOutline(entry[1]) && !slices.Contains(cfg.ObserveDirs, entry[0]) {
 				cfg.ObserveDirs = append(cfg.ObserveDirs, entry[0])
 				configChanged = true
 			}
@@ -6033,7 +6011,7 @@ func depsOf(line string) string {
 // already holding source knowledge. Documents and folder outlines do not count.
 func hasSourceOutline(x *base.Index) bool {
 	for _, r := range x.Rows() {
-		if r.Outline != "" && !isDirRow(r.Outline) && !isDocFile(r.Path) && r.Exists && !r.Ignored && !r.Deleted &&
+		if r.Outline != "" && !base.IsDirectoryOutline(r.Outline) && !isDocFile(r.Path) && r.Exists && !r.Ignored && !r.Deleted &&
 			!x.Excluded(r.Path, reconcileOpts) && !isObserved(x, r.Path) {
 			return true
 		}
@@ -7995,7 +7973,7 @@ func targetNote(rel string, row base.Row) string {
 // folderPreNote injects, before an edit, the folder outline of the nearest
 // directory above rel that has one, once per session and file; "" when none.
 func folderPreNote(x *base.Index, session, rel string) string {
-	if row, ok := folderOwner(x, rel); ok && base.InjectOnce(session, "folder:"+rel) {
+	if row, ok := x.FolderOwner(rel); ok && base.InjectOnce(session, "folder:"+rel) {
 		return fmt.Sprintf(folderPreText, rel, row.Path, row.Outline)
 	}
 	return ""

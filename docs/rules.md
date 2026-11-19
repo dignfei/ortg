@@ -230,7 +230,9 @@ shell 解析（`shellSegments`/`shellTargets`/`shellWrites`）在 Windows 上兼
 
 1. 首行 `#ORTG-TSV: 2` 和随后以 `#` 开头的纲要头。
 2. JSON 配置对象：`mode`、`language`、`ignore_dirs`、`ignore_files`、`keep_files`、`observe_dirs`、`observe_files`、`dirs`。未知键读取和回写时保留；各字段的产品语义见上文工具与配置规则。
-3. 列头及十一列 TSV：`path crc32 ignored deleted mtime module outline outline_time target_outline target_time target_delete`。单元格不能含制表符或换行，按路径排序；`module` 从纲要 B 标签派生，不单独维护。
+3. 列头及十一列 TSV：`path crc32 ignored deleted mtime module outline outline_time target_outline target_time target_delete`。`module` 从纲要 B 标签派生。单元格内禁用制表符和换行。
+
+保存时先写普通文件纲要和计划，再写目录纲要和目录计划，最后写裸骨架、观察记录和残留排除行。目录纲要覆盖的子文件即使保留旧文件纲要，也归到末尾。每组按路径排序，非空组之间留一空行。排除范围由 JSON 配置记录，对账继续清理排除行。旧表可直接读取，下次保存自动按组重排。
 
 主表通过临时文件替换原子落盘；内容变化时先尝试将上一个完整表写入 `ortg.tsv.bak`。备份和主表不是同一原子事务，最终落盘失败时 `.bak` 可能已更新，不能把它当成最新成功状态的证明。`.bak`、`.lock`、`.tmp*` 等生成物不进纲要，相关本地排除由 ORTG 设置。
 

@@ -161,7 +161,7 @@ const (
 	roleExcluded
 )
 
-func (x *Index) roleOf(rel string, opts ReconcileOptions, cfg Config) fileRole {
+func roleOf(rel string, opts ReconcileOptions, cfg Config) fileRole {
 	switch {
 	case ignored(rel, opts.ExcludeDirs, opts.ExcludeFiles):
 		return roleExcluded
@@ -178,12 +178,38 @@ func (x *Index) roleOf(rel string, opts ReconcileOptions, cfg Config) fileRole {
 // Observed reports whether rel carries the observe role, so callers can keep it
 // out of the rendered document without re-deriving the rules.
 func (x *Index) Observed(rel string, opts ReconcileOptions) bool {
-	return x.roleOf(rel, opts, x.Config()) == roleObserve
+	return roleOf(rel, opts, x.Config()) == roleObserve
 }
 
 // Excluded reports whether rel is hit by the caller's exclusions or the JSON ignore rules.
 func (x *Index) Excluded(rel string, opts ReconcileOptions) bool {
-	return x.roleOf(rel, opts, x.Config()) == roleExcluded
+	return roleOf(rel, opts, x.Config()) == roleExcluded
+}
+
+// IsDirectoryOutline reports whether an outline names a directory.
+func IsDirectoryOutline(line string) bool {
+	i := strings.IndexByte(line, '[')
+	return i > 0 && line[i-1] == '/'
+}
+
+// FolderOwner returns the nearest ancestor with a directory outline.
+func (x *Index) FolderOwner(rel string) (Row, bool) {
+	if r := x.t.folderOwner(rel); r != nil {
+		return x.rowView(r), true
+	}
+	return Row{}, false
+}
+
+func (t *table) folderOwner(rel string) *record {
+	for dir := path.Dir(rel); dir != rel; dir = path.Dir(dir) {
+		if r := t.get(dir); r != nil && IsDirectoryOutline(r.Outline) {
+			return r
+		}
+		if dir == "." || dir == "/" {
+			break
+		}
+	}
+	return nil
 }
 
 // Batch takes the lock, runs fn and saves once.
@@ -207,7 +233,7 @@ func (x *Index) Reconcile(opts ReconcileOptions) ([]Fact, error) {
 	ruleIgnored := map[string]bool{}
 	observed := map[string]bool{}
 	for _, rel := range files {
-		switch x.roleOf(rel, opts, cfg) {
+		switch roleOf(rel, opts, cfg) {
 		case roleExcluded:
 			ruleIgnored[rel] = true
 			continue
@@ -736,11 +762,35 @@ func (x *Index) SetHeader(h string) error {
 	return x.t.save()
 }
 
-func (x *Index) Config() Config {
-	return Config{Mode: x.t.cfg.string("mode"), Language: x.t.cfg.string("language"),
-		IgnoreDirs: x.t.cfg.strings("ignore_dirs"), IgnoreFiles: x.t.cfg.strings("ignore_files"),
-		KeepFiles: x.t.cfg.strings("keep_files"), ObserveDirs: x.t.cfg.strings("observe_dirs"),
-		ObserveFiles: x.t.cfg.strings("observe_files"), Dirs: x.t.cfg.stringMap("dirs")}
+func (x *Index) Config() Config { return x.t.config() }
+
+func (t *table) config() Config {
+	return Config{Mode: t.cfg.string("mode"), Language: t.cfg.string("language"),
+		IgnoreDirs: t.cfg.strings("ignore_dirs"), IgnoreFiles: t.cfg.strings("ignore_files"),
+		KeepFiles: t.cfg.strings("keep_files"), ObserveDirs: t.cfg.strings("observe_dirs"),
+		ObserveFiles: t.cfg.strings("observe_files"), Dirs: t.cfg.stringMap("dirs")}
+}
+
+// storageRows keeps useful file outlines and plans together at the top of the
+// TSV. An observed file can still carry an outline from before its role changed.
+func (t *table) storageRows() [3][]*record {
+	var files, folders, inventory []*record
+	cfg := t.config()
+	for _, r := range t.list() {
+		switch {
+		case r.Ignored:
+			inventory = append(inventory, r)
+		case IsDirectoryOutline(r.Outline) || IsDirectoryOutline(r.Target):
+			folders = append(folders, r)
+		case r.Outline == "" && r.Target == "" && !r.TargetDelete,
+			roleOf(r.Path, ReconcileOptions{}, cfg) != roleIndex,
+			t.folderOwner(r.Path) != nil:
+			inventory = append(inventory, r)
+		default:
+			files = append(files, r)
+		}
+	}
+	return [3][]*record{files, folders, inventory}
 }
 
 func (x *Index) SetConfig(c Config) error {

@@ -261,8 +261,18 @@ func (t *table) marshal() []byte {
 	b.Write(js)
 	b.WriteString("\n\n")
 	b.WriteString(strings.Join(columns, "\t") + "\n")
-	for _, r := range t.list() {
-		b.WriteString(formatRow(r) + "\n")
+	wroteRows := false
+	for _, group := range t.storageRows() {
+		if len(group) == 0 {
+			continue
+		}
+		if wroteRows {
+			b.WriteByte('\n')
+		}
+		for _, r := range group {
+			b.WriteString(formatRow(r) + "\n")
+		}
+		wroteRows = true
 	}
 	return b.Bytes()
 }

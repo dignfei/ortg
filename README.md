@@ -178,6 +178,8 @@ ORTG reminds you about observed test failures and unfinished checks. Aligned out
 
 ## Configure file scope
 
+In `ortg.tsv`, file outlines and plans come first, followed by directory outlines. Bare inventory and observation records go at the end. ORTG groups rows the next time it saves the table.
+
 Usually, ask the model to “observe testdata” or “ignore node_modules”; it updates the configuration with `ortg_header`. Files fall into three categories:
 
 | Category | Configuration | Behavior |
