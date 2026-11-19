@@ -112,7 +112,7 @@ type ImportOptions struct {
 var zeroTime time.Time
 
 // FingerprintTableName is the local TSV for fingerprint-only observations.
-const FingerprintTableName = ".ortg.tsv.crc32.bin"
+const FingerprintTableName = "ortg.tsv.crc32.bin"
 
 func tablePath(root string) string { return filepath.Join(root, TableName) }
 

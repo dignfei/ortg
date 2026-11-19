@@ -180,7 +180,7 @@ ORTG reminds you about observed test failures and unfinished checks. Aligned out
 
 In `ortg.tsv`, file outlines and plans come first. The remaining groups are directory outlines, bare entries that need outlines, observations with retained outlines or plans, and excluded rows awaiting cleanup.
 
-Fingerprint-only observations live in the local `.ortg.tsv.crc32.bin` file, a TSV table of paths, CRC32 values, and modification times. The first save by the new `ortg scan` moves those rows out of an existing table, preserving their baselines and backing up the main table. ORTG adds a local Git exclusion before writing the side table. Use `ortg_status` to check for changes.
+Fingerprint-only observations live in the local `ortg.tsv.crc32.bin` file, a TSV table of paths, CRC32 values, and modification times. The first save by the new `ortg scan` moves those rows out of an existing table, preserving their baselines and backing up the main table. ORTG adds a local Git exclusion before writing the side table. Use `ortg_status` to check for changes.
 
 Usually, ask the model to “observe testdata” or “ignore node_modules”; it updates the configuration with `ortg_header`. Files fall into three categories:
 

@@ -49,7 +49,7 @@ var version = func() string {
 
 var (
 	excludeDirs  = []string{".git", "build"}
-	excludeFiles = []string{"ortg.tsv", "ortg.tsv.*", base.FingerprintTableName, base.FingerprintTableName + ".tmp*", "overview*.txt", "overview.txt.bak*"}
+	excludeFiles = []string{"ortg.tsv", "ortg.tsv.*", "." + base.FingerprintTableName, "." + base.FingerprintTableName + ".tmp*", "overview*.txt", "overview.txt.bak*"}
 	localExclude = []string{"ortg.tsv.*", "overview.txt.bak*"}
 )
 

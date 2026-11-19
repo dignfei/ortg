@@ -119,7 +119,7 @@ func openTable(path string) (*table, error) {
 	if err := t.parse(data); err != nil {
 		return nil, err
 	}
-	snapshots, err := readFingerprints(path)
+	snapshots, _, err := readFingerprints(path)
 	if err != nil {
 		return nil, err
 	}

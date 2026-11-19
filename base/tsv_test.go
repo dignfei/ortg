@@ -111,7 +111,7 @@ func TestTableSaveGroupsRows(t *testing.T) {
 	if reopened, err := openTable(p); err != nil || len(reopened.rows) != len(tb.rows) {
 		t.Fatalf("grouped table must remain readable: %v", err)
 	}
-	snapshots, err := readFingerprints(p)
+	snapshots, _, err := readFingerprints(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +171,48 @@ func TestTableFingerprintSnapshotsAcrossSave(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRenameLegacyFingerprintTable(t *testing.T) {
+	root := t.TempDir()
+	main := filepath.Join(root, TableName)
+	side := filepath.Join(root, "ortg.tsv.crc32.bin")
+	legacy := filepath.Join(root, ".ortg.tsv.crc32.bin")
+	tb := newTable(main, testHeader)
+	tb.cfg.set("observe_files", []string{"watch.go"})
+	if err := tb.upsert(&record{Path: "watch.go", CRC: 7, Mtime: Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(side, legacy); err != nil {
+		t.Fatal(err)
+	}
+	oldMain, err := os.ReadFile(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSide, err := os.ReadFile(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := openTable(main)
+	if err != nil || loaded.rows["watch.go"] == nil || loaded.rows["watch.go"].CRC != 7 {
+		t.Fatalf("must read the old filename before migration: %v", err)
+	}
+	if _, err := os.Stat(side); !os.IsNotExist(err) {
+		t.Fatalf("opening must leave the legacy file in place: %v", err)
+	}
+	if err := loaded.batch(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(side); err != nil || string(got) != string(oldSide) {
+		t.Fatalf("renaming must preserve the complete side table: %v", err)
+	}
+	if got, err := os.ReadFile(main); err != nil || string(got) != string(oldMain) {
+		t.Fatalf("renaming the side table must leave the main table untouched: %v", err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("the legacy filename must be gone after migration: %v", err)
 	}
 }
 

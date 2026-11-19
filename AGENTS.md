@@ -35,7 +35,7 @@
 
 仓库自带本项目的纲要 `ortg.tsv`。装了 ortg 插件后，会话开始会注入规则，按规则走：
 
-日常任务默认跳过本地观察指纹文件 `.ortg.tsv.crc32.bin` 及其临时文件。查看观察变动用 `ortg_status`。排查指纹存储时才读取原文件。
+日常任务默认跳过本地观察指纹文件 `ortg.tsv.crc32.bin` 及其临时文件。查看观察变动用 `ortg_status`。排查指纹存储时才读取原文件。
 
 1. 开工先调用 `ortg_overview` 取纲要；纲要能回答的不去读源码。
 2. 只改一个文件直接改；要改多个文件，先用 `ortg_target` 为每个文件写目标纲要，`ortg_review` 核对到收敛（全写 `=` 或没发现要补的地方一次即收敛，否则补改后连续两次计划不变），再动手。
@@ -47,7 +47,7 @@
 
 - 一次提交只做一件事，用 conventional commits（`feat:` `fix:` `docs:` `refactor:` `test:` `chore:`），写明改了什么、为什么。
 - 每次 ORTG 改进或优化完成后，都要提交 Git 保存对应修改；代码、规则、文档、版本号与纲要一起提交，提交说明记录改动目的及验证结果。
-- 不提交 `build/`、`ortg.tsv.bak`、`.ortg.tsv.crc32.bin` 等生成物，也不提交 `CLAUDE.local.md`（本机专属设置，已在 `.gitignore`）。
+- 不提交 `build/`、`ortg.tsv.bak`、`ortg.tsv.crc32.bin` 等生成物，也不提交 `CLAUDE.local.md`（本机专属设置，已在 `.gitignore`）。
 
 ## 许可证
 
