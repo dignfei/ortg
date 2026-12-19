@@ -82,7 +82,7 @@ default_tools_approval_mode = "approve"
 default_tools_approval_mode = "approve"
 ```
 
-Codex 从 `.codex-plugin/plugin.json` 的 `mcpServers` 启动同名 `ortg`，设置 `ORTG_AGENT=codex` 并用 `env_vars` 转交 `CODEX_HOME`。Claude Code 仍从插件根的 `.mcp.json` 启动，其声明不指定宿主。插件审批表只覆盖策略，不定义或注册新服务器。只为实际启用的 ORTG 实例补缺项，保留已有服务器、逐工具审批及其他明确权限策略，不重复注册服务器，不改其他 MCP、全局 `approval_policy = "never"`、已有命名 `offline` 权限配置或 shell 网络限制。`model_context_window`、`tool_output_token_limit` 等顶层字段必须放在任何 TOML 表之前。
+Codex 从 `.codex-plugin/plugin.json` 的 `mcpServers` 启动同名 `ortg`，设置 `ORTG_AGENT=codex` 并用 `env_vars` 转交 `CODEX_HOME` 和 `ORTG_STATE_DIR`。Claude Code 仍从插件根的 `.mcp.json` 启动，其声明不指定宿主。插件审批表只覆盖策略，不定义或注册新服务器。只为实际启用的 ORTG 实例补缺项，保留已有服务器、逐工具审批及其他明确权限策略，不重复注册服务器，不改其他 MCP、全局 `approval_policy = "never"`、已有命名 `offline` 权限配置或 shell 网络限制。`model_context_window`、`tool_output_token_limit` 等顶层字段必须放在任何 TOML 表之前。
 
 信任 hooks 不等于批准 MCP 工具；默认审批在 `never` 的非交互调用中可能先于工具执行被拒绝。`approve` 仅跳过该服务器工具的普通审批，逐工具设置仍优先，也不绕过独立的宿主检查，见该版本的[工具调用实现](https://github.com/openai/codex/blob/rust-v0.159.3/codex-rs/core/src/mcp_tool_call.rs#L2476)。ORTG 不自动修改用户配置。
 

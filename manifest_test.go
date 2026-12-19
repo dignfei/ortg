@@ -41,7 +41,7 @@ func TestManifestsAgree(t *testing.T) {
 	if v, ok := plugins[0].(map[string]any)["version"]; ok {
 		t.Errorf("marketplace entry carries version %v; Claude Code versions by commit", v)
 	}
-	// A plugin refresh must preserve Codex's host and config directory.
+	// The hook and MCP server must see the same explicit state directory.
 	// Keep the root declaration neutral so Claude Code still starts its own MCP.
 	claudeMCP, _ := read(".mcp.json")["mcpServers"].(map[string]any)
 	codexMCP, _ := codexManifest["mcpServers"].(map[string]any)
@@ -57,8 +57,8 @@ func TestManifestsAgree(t *testing.T) {
 	if _, ok := claudeEnv["ORTG_AGENT"]; ok {
 		t.Error("the root MCP declaration must not force a host")
 	}
-	if codexEnv["ORTG_AGENT"] != "codex" || !reflect.DeepEqual(codexORTG["env_vars"], []any{"CODEX_HOME"}) {
-		t.Error("the Codex MCP declaration must set ORTG_AGENT=codex and forward CODEX_HOME")
+	if codexEnv["ORTG_AGENT"] != "codex" || !reflect.DeepEqual(codexORTG["env_vars"], []any{"CODEX_HOME", "ORTG_STATE_DIR"}) {
+		t.Error("the Codex MCP declaration must set ORTG_AGENT=codex and forward CODEX_HOME and ORTG_STATE_DIR")
 	}
 	// Hooks reach every repo, this one included, through the installed plugin.
 	// A copy in the repo's own settings is not a fallback but a second

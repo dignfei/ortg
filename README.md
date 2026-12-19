@@ -80,7 +80,7 @@ model_context_window = 1000000
 tool_output_token_limit = 500000
 ```
 
-The Codex plugin includes its MCP configuration, sets `ORTG_AGENT=codex`, and forwards a custom `CODEX_HOME`. If you trust your local ORTG server, you can set its default tool approval policy:
+The Codex plugin includes its MCP configuration, sets `ORTG_AGENT=codex`, and forwards `CODEX_HOME` and `ORTG_STATE_DIR` when set. If you trust your local ORTG server, you can set its default tool approval policy:
 
 ```toml
 [plugins."ortg@ortg".mcp_servers.ortg]
@@ -98,11 +98,11 @@ If you are not using the plugin's MCP server, merge this table into the same con
 command = "ortg"
 args = ["mcp"]
 env = { ORTG_AGENT = "codex" }
-env_vars = ["CODEX_HOME"]
+env_vars = ["CODEX_HOME", "ORTG_STATE_DIR"]
 default_tools_approval_mode = "approve"
 ```
 
-`ORTG_AGENT` selects Codex output budgeting; `env_vars` forwards a custom `CODEX_HOME`. On Windows, the configuration file is `%USERPROFILE%\.codex\config.toml`.
+`ORTG_AGENT` selects Codex output budgeting; `env_vars` forwards `CODEX_HOME` and `ORTG_STATE_DIR` when set. On Windows, the configuration file is `%USERPROFILE%\.codex\config.toml`.
 
 Choose either the plugin server or manual registration. Do not also copy hooks into `settings.json` or register the same ORTG server with `claude mcp add`, as this duplicates hooks and tools.
 

@@ -80,7 +80,7 @@ model_context_window = 1000000
 tool_output_token_limit = 500000
 ```
 
-Codex 插件自带 MCP 声明，自动设置 `ORTG_AGENT=codex` 并转交自定义 `CODEX_HOME`。仅在信任本地 ORTG 时，可为插件服务器设置默认工具审批：
+Codex 插件自带 MCP 声明，自动设置 `ORTG_AGENT=codex` 并转交自定义 `CODEX_HOME` 和 `ORTG_STATE_DIR`。仅在信任本地 ORTG 时，可为插件服务器设置默认工具审批：
 
 ```toml
 [plugins."ortg@ortg".mcp_servers.ortg]
@@ -98,11 +98,11 @@ default_tools_approval_mode = "approve"
 command = "ortg"
 args = ["mcp"]
 env = { ORTG_AGENT = "codex" }
-env_vars = ["CODEX_HOME"]
+env_vars = ["CODEX_HOME", "ORTG_STATE_DIR"]
 default_tools_approval_mode = "approve"
 ```
 
-`ORTG_AGENT` 让 ORTG 按 Codex 的预算处理输出；`env_vars` 用于转交自定义 `CODEX_HOME`。Windows 配置位置是 `%USERPROFILE%\.codex\config.toml`。
+`ORTG_AGENT` 让 ORTG 按 Codex 的预算处理输出；`env_vars` 用于转交自定义 `CODEX_HOME` 和 `ORTG_STATE_DIR`。Windows 配置位置是 `%USERPROFILE%\.codex\config.toml`。
 
 插件服务器与手动注册二选一。不要再把 hooks 抄进 `settings.json`，也不要另外用 `claude mcp add` 注册同一个 ORTG，避免钩子和同名工具重复运行。
 
