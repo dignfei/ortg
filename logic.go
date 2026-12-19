@@ -6658,7 +6658,7 @@ type writeProofs struct {
 }
 
 func withWriteProofs(root string, fn func(*writeProofs) (bool, error)) error {
-	return base.MutateOverviewMark(root, "writes", func(data string) (string, error) {
+	return base.MutateRuntimeMark(root, "writes", func(data string) (string, error) {
 		var s writeProofs
 		if data != "" {
 			if err := json.Unmarshal([]byte(data), &s); err != nil {

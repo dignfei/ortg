@@ -167,6 +167,8 @@ Codex 的 `apply_patch`：载荷 `tool_name` 为 `apply_patch`，`tool_input.com
 
 **CBM 调用图（可选）**：本机 PATH 里有 `codebase-memory-mcp` 时启用，`ORTG_CBM=off` 关闭。ORTG 用项目名 `ortg-<根路径CRC32>` 自建一份图谱。session 事件在后台脱离进程跑 `ortg graph`（hook 自己立即返回）：先同步 `daemon start` 拉起永久常驻进程（幂等），再 `index_repository --mode fast`——顺序不可反，先建图的话建图命令自带的临时常驻进程会吞掉 `daemon start`、建完就退，之后每次查询都冷启动而超时；这也让重启机器或容器后常驻进程在下一个会话自动回来。`ortg_update` 成功后在 MCP 进程内再刷一次图，items 整批只触发一次（同根串行，排队中的多次合并为一次），失败批次不触发。pre 注入时用一条 Cypher 查该文件跨文件的 CALLS 边（双向、4 秒超时：常驻时 4 核服务器约 2 秒，且须给宿主 5 秒 hook 时限留出余量），只列表内有纲要、非墓碑、非排除/观察档的文件，每行 `→调用|←被调 路径  文件名[标签]: F:功能`，最多 20 个——完整纲要行已在整份纲要里，不重复。它只是改动的审查范围参考，不写进纲要 R，也不参与对账；CBM 缺失、未建图、超时或出错一律静默不附。只有 CBM 可用时才拉起 `ortg graph`：go test 下可执行文件是测试二进制，拉起它等于重跑整套测试；测试进程由 TestMain 设 `ORTG_CBM=off`。
 
+配对实写证据（`writes`）与锁共用运行目录。Linux 在 `/dev/shm` 为 tmpfs 时优先使用它，否则使用系统临时目录。子目录 `ortg-runtime-<uid>` 必须属于当前有效用户且权限为 `0700`。其他平台使用系统临时目录下的 `ortg-runtime`。重启、断电或临时目录清理可能丢失证据，默认不读取旧缓存中的 `writes`。普通会话标记仍优先使用用户缓存。显式设置 `ORTG_STATE_DIR` 会覆盖两类标记的目录，hook 与 MCP 需使用同一路径。
+
 只有 session 事件写表（对账）；其余只读表、不取表锁，配对实写证据另用独立状态锁。pre/post 对命中内置排除或忽略规则的路径（ortg.tsv、overview.txt、build/ 等）一律静默。
 
 并行会话读取已取得的文件纲要时，若另一会话改写了该条目，门禁按新版本提醒一次，随后 `ortg_overview` 只补变更条目。本会话自行提交当前纲要或目标时记录作者身份，避免误报；作者记录不代替实际交付，后续增量纲要及依赖提示仍照常发送。

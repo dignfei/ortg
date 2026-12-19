@@ -106,6 +106,8 @@ default_tools_approval_mode = "approve"
 
 Choose either the plugin server or manual registration. Do not also copy hooks into `settings.json` or register the same ORTG server with `claude mcp add`, as this duplicates hooks and tools.
 
+ORTG stores evidence of file writes and its lock in a temporary runtime directory by default. A reboot or cleanup can remove them. Linux prefers `/dev/shm` when mounted as tmpfs and otherwise uses the system temporary directory. Other platforms use the system temporary directory. To override the location, set `ORTG_STATE_DIR` to the same path for hooks and MCP. This also relocates ordinary session marks.
+
 ### Upgrade
 
 To have the agent upgrade ORTG, replace “Install” with “Update” in the [prompt above](#install-with-a-prompt). For a manual upgrade on Windows Codex, rerun the installer from the updated checkout and fully restart Codex. On other setups, rebuild the binary from the updated source, update the plugin, and restart your session. The plugin cache is an installation snapshot and does not follow your working tree automatically.
