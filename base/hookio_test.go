@@ -62,6 +62,51 @@ func TestMutateOverviewMarkAbandonedLock(t *testing.T) {
 	}
 }
 
+func TestMutateRuntimeMark(t *testing.T) {
+	t.Setenv("ORTG_STATE_DIR", "")
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("LOCALAPPDATA", cache)
+	root, kind := t.TempDir(), "runtime-mark-test"
+	dir, err := runtimeStateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, overviewMarkName(root, kind))
+	t.Cleanup(func() { os.Remove(p) })
+
+	if err := MutateOverviewMark(root, kind, func(string) (string, error) { return "cached", nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := MutateRuntimeMark(root, kind, func(old string) (string, error) {
+		if old != "" {
+			t.Fatalf("fresh runtime mark inherited cache contents: %q", old)
+		}
+		if _, err := os.Stat(p + ".lock"); err != nil {
+			t.Fatalf("runtime lock: %v", err)
+		}
+		return "runtime", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(p); err != nil || string(data) != "runtime" {
+		t.Fatalf("runtime mark: body=%q err=%v", data, err)
+	}
+	if _, err := os.Stat(p + ".lock"); !os.IsNotExist(err) {
+		t.Fatalf("runtime lock was not released: %v", err)
+	}
+
+	t.Setenv("ORTG_STATE_DIR", filepath.Dir(overviewMarkFile(root, kind)))
+	if err := MutateRuntimeMark(root, kind, func(old string) (string, error) {
+		if old != "cached" {
+			t.Fatalf("explicit state directory was ignored: %q", old)
+		}
+		return old, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMutateOverviewMark(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state")
 	t.Setenv("ORTG_STATE_DIR", state)

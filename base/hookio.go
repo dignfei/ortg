@@ -566,15 +566,31 @@ func MarkOverview(root, kind, data string) {
 
 var overviewMarkMu sync.Mutex
 
-// MutateOverviewMark serializes a read/modify/write at the canonical state
-// location. It neither changes lock domains nor reclaims an existing lock;
-// an interrupted owner must be repaired rather than risking stale reapers.
-// A callback error or identical text leaves the mark untouched. The callback
-// may use Index.Batch, but must not recursively mutate another overview mark.
+// MutateOverviewMark serializes a read/modify/write in the ordinary state dir.
 func MutateOverviewMark(root, kind string, fn func(string) (string, error)) error {
+	return mutateMark(overviewMarkFile(root, kind), fn)
+}
+
+// MutateRuntimeMark keeps the mark and its lock in the runtime state dir.
+// An explicit ORTG_STATE_DIR selects the location for both kinds of marks.
+func MutateRuntimeMark(root, kind string, fn func(string) (string, error)) error {
+	dir := os.Getenv("ORTG_STATE_DIR")
+	if dir == "" {
+		var err error
+		dir, err = runtimeStateDir()
+		if err != nil {
+			return err
+		}
+	}
+	return mutateMark(filepath.Join(dir, overviewMarkName(root, kind)), fn)
+}
+
+// Keep a single lock domain and never race other processes to reap a stale
+// lock. A callback error or identical text leaves the mark untouched. The
+// callback may use Index.Batch but must not recursively mutate a mark.
+func mutateMark(p string, fn func(string) (string, error)) error {
 	overviewMarkMu.Lock()
 	defer overviewMarkMu.Unlock()
-	p := overviewMarkFile(root, kind)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
